@@ -23,5 +23,7 @@ vendor/
 # Editor/IDE
 .idea/
 .vscode/
+.gocache/
 
 .DS_Store
+
