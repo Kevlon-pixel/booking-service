@@ -24,6 +24,7 @@ vendor/
 .idea/
 .vscode/
 .gocache/
+.gomodcache/
 
 .DS_Store
 

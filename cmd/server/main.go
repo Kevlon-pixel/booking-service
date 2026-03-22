@@ -33,6 +33,7 @@ func main() {
 	if err != nil {
 		appLogger.Fatal("failed to initialize app", zap.Error(err))
 	}
+	defer app.Close()
 
 	server := app.HTTPServer()
 

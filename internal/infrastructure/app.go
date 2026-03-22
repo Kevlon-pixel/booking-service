@@ -6,8 +6,10 @@ import (
 
 	adapterhttp "test-backend-1-kevlon-pixel/internal/adapters/input/http"
 	"test-backend-1-kevlon-pixel/internal/config"
+	"test-backend-1-kevlon-pixel/internal/infrastructure/database/postgres"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
 )
 
@@ -15,6 +17,7 @@ type App struct {
 	cfg        *config.Config
 	logger     *zap.Logger
 	httpServer *http.Server
+	dbPool     *pgxpool.Pool
 }
 
 func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
@@ -23,6 +26,11 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 	}
 
 	gin.SetMode(cfg.Server.Mode)
+
+	dbPool, err := postgres.NewConnection(&cfg.Database, logger)
+	if err != nil {
+		return nil, fmt.Errorf("connect database: %w", err)
+	}
 
 	healthHandler := adapterhttp.NewHealthHandler()
 	router := NewRouter(logger, healthHandler)
@@ -36,6 +44,7 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 		cfg:        cfg,
 		logger:     logger,
 		httpServer: server,
+		dbPool:     dbPool,
 	}, nil
 }
 
@@ -43,4 +52,8 @@ func (a *App) HTTPServer() *http.Server {
 	return a.httpServer
 }
 
-func (a *App) Close() {}
+func (a *App) Close() {
+	if a.dbPool != nil {
+		a.dbPool.Close()
+	}
+}
