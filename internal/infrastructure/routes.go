@@ -8,7 +8,7 @@ import (
 	"go.uber.org/zap"
 )
 
-func NewRouter(logger *zap.Logger, health *adapterhttp.HealthHandler, auth *adapterhttp.AuthHandler) *gin.Engine {
+func NewRouter(logger *zap.Logger, health *adapterhttp.HealthHandler, auth *adapterhttp.AuthHandler, rooms *adapterhttp.RoomHandler) *gin.Engine {
 	router := gin.New()
 	router.Use(gin.Recovery())
 
@@ -21,6 +21,9 @@ func NewRouter(logger *zap.Logger, health *adapterhttp.HealthHandler, auth *adap
 	}
 	if auth != nil {
 		auth.Register(router)
+	}
+	if rooms != nil {
+		rooms.Register(router)
 	}
 
 	return router

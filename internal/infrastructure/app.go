@@ -5,7 +5,9 @@ import (
 	"net/http"
 
 	adapterhttp "test-backend-1-kevlon-pixel/internal/adapters/input/http"
+	adapterdb "test-backend-1-kevlon-pixel/internal/adapters/output/database"
 	"test-backend-1-kevlon-pixel/internal/config"
+	domaintypes "test-backend-1-kevlon-pixel/internal/core/domain/types"
 	coreservices "test-backend-1-kevlon-pixel/internal/core/services"
 	"test-backend-1-kevlon-pixel/internal/infrastructure/database/postgres"
 
@@ -34,10 +36,13 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 	}
 
 	authService := coreservices.NewAuthService(cfg.Auth.JWTSecret, logger)
+	repositories := adapterdb.NewRepositoryRegistry(dbPool, logger)
+	roomService := coreservices.NewRoomService(repositories.Rooms(), domaintypes.SystemClock{}, logger)
 
 	healthHandler := adapterhttp.NewHealthHandler()
 	authHandler := adapterhttp.NewAuthHandler(authService, logger)
-	router := NewRouter(logger, healthHandler, authHandler)
+	roomHandler := adapterhttp.NewRoomHandler(roomService, authService, logger)
+	router := NewRouter(logger, healthHandler, authHandler, roomHandler)
 
 	server := &http.Server{
 		Addr:    ":" + cfg.Server.Port,
