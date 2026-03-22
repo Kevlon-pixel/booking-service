@@ -8,13 +8,14 @@ import (
 type ErrorCode string
 
 const (
-	ErrorCodeRoomNotFound 		ErrorCode = "ROOM_NOT_FOUND"
-	ErrorCodeSlotNotFound 		ErrorCode = "SLOT_NOT_FOUND"
-	ErrorCodeBookingNotFound 	ErrorCode = "BOOKING_NOT_FOUND"
-	ErrorCodeForbidden 			ErrorCode = "FORBIDDEN"
-	ErrorCodeScheduleExists 	ErrorCode = "SCHEDULE_EXISTS"
-	ErrorCodeSlotAlreadyBooked 	ErrorCode = "SLOT_ALREADY_BOOKED"
-	ErrorCodeInvalidRequest 	ErrorCode = "INVALID_REQUEST"
+	ErrorCodeRoomNotFound      ErrorCode = "ROOM_NOT_FOUND"
+	ErrorCodeSlotNotFound      ErrorCode = "SLOT_NOT_FOUND"
+	ErrorCodeBookingNotFound   ErrorCode = "BOOKING_NOT_FOUND"
+	ErrorCodeForbidden         ErrorCode = "FORBIDDEN"
+	ErrorCodeUnauthorized      ErrorCode = "UNAUTHORIZED"
+	ErrorCodeScheduleExists    ErrorCode = "SCHEDULE_EXISTS"
+	ErrorCodeSlotAlreadyBooked ErrorCode = "SLOT_ALREADY_BOOKED"
+	ErrorCodeInvalidRequest    ErrorCode = "INVALID_REQUEST"
 )
 
 var (
@@ -22,6 +23,7 @@ var (
 	ErrSlotNotFound      = stderrors.New("slot not found")
 	ErrBookingNotFound   = stderrors.New("booking not found")
 	ErrForbidden         = stderrors.New("forbidden")
+	ErrUnauthorized      = stderrors.New("unauthorized")
 	ErrScheduleExists    = stderrors.New("schedule already exists")
 	ErrSlotAlreadyBooked = stderrors.New("slot already booked")
 	ErrInvalidRequest    = stderrors.New("invalid request")
@@ -74,6 +76,13 @@ func Forbidden(message string) error {
 		message = "operation is forbidden"
 	}
 	return newDomainError(ErrForbidden, ErrorCodeForbidden, message)
+}
+
+func Unauthorized(message string) error {
+	if message == "" {
+		message = "authentication is required"
+	}
+	return newDomainError(ErrUnauthorized, ErrorCodeUnauthorized, message)
 }
 
 func ScheduleExists(roomID string) error {

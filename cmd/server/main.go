@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"log"
 	"net/http"
 	"os"
 	"os/signal"
@@ -17,16 +16,19 @@ import (
 )
 
 func main() {
+	bootstrapLogger := logger.NewFromGinMode("debug")
+	defer func() {
+		_ = bootstrapLogger.Sync()
+	}()
+
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatalf("failed to load config: %v", err)
+		bootstrapLogger.Fatal("failed to load config", zap.Error(err))
 	}
 
 	appLogger := logger.NewFromGinMode(cfg.Server.Mode)
 	defer func() {
-		if err := appLogger.Sync(); err != nil {
-			log.Printf("failed to sync logger: %v", err)
-		}
+		_ = appLogger.Sync()
 	}()
 
 	app, err := infrastructure.NewApp(cfg, appLogger)

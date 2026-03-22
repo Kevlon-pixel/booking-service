@@ -6,6 +6,7 @@ import (
 
 	adapterhttp "test-backend-1-kevlon-pixel/internal/adapters/input/http"
 	"test-backend-1-kevlon-pixel/internal/config"
+	coreservices "test-backend-1-kevlon-pixel/internal/core/services"
 	"test-backend-1-kevlon-pixel/internal/infrastructure/database/postgres"
 
 	"github.com/gin-gonic/gin"
@@ -32,8 +33,11 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 		return nil, fmt.Errorf("connect database: %w", err)
 	}
 
+	authService := coreservices.NewAuthService(cfg.Auth.JWTSecret, logger)
+
 	healthHandler := adapterhttp.NewHealthHandler()
-	router := NewRouter(logger, healthHandler)
+	authHandler := adapterhttp.NewAuthHandler(authService, logger)
+	router := NewRouter(logger, healthHandler, authHandler)
 
 	server := &http.Server{
 		Addr:    ":" + cfg.Server.Port,
