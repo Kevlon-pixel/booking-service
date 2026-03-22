@@ -1,17 +1,19 @@
 package transactions
 
-import "context"
+import (
+	"context"
 
-type Manager interface {
-	WithinTransaction(ctx context.Context, fn func(ctx context.Context) error) error
+	repoports "test-backend-1-kevlon-pixel/internal/core/ports/repositories"
+)
+
+type RepositoryRegistry interface {
+	Users() repoports.UserRepository
+	Rooms() repoports.RoomRepository
+	Schedules() repoports.ScheduleRepository
+	Slots() repoports.SlotRepository
+	Bookings() repoports.BookingRepository
 }
 
-type NoopManager struct{}
-
-func (NoopManager) WithinTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
-	if fn == nil {
-		return nil
-	}
-
-	return fn(ctx)
+type UnitOfWork interface {
+	WithinTransaction(ctx context.Context, fn func(ctx context.Context, repos RepositoryRegistry) error) error
 }

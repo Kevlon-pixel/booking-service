@@ -8,27 +8,25 @@ import (
 	domainerrors "test-backend-1-kevlon-pixel/internal/core/domain/errors"
 	coreports "test-backend-1-kevlon-pixel/internal/core/ports/repositories"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
 )
 
 type ScheduleRepository struct {
-	pool   *pgxpool.Pool
+	db     DB
 	logger *zap.Logger
 }
 
-func NewScheduleRepository(pool *pgxpool.Pool, logger *zap.Logger) *ScheduleRepository {
-	return &ScheduleRepository{pool: pool, logger: logger}
+func NewScheduleRepository(db DB, logger *zap.Logger) *ScheduleRepository {
+	return &ScheduleRepository{db: db, logger: logger}
 }
 
 func (r *ScheduleRepository) Create(ctx context.Context, schedule *entities.Schedule) error {
-	db := ResolveDB(DBFromContext(ctx), r.pool)
 	const query = `
 INSERT INTO schedules (id, room_id, days_of_week, start_time, end_time, created_at)
 VALUES ($1, $2, $3, $4, $5, $6);
 `
 
-	_, err := db.Exec(
+	_, err := r.db.Exec(
 		ctx,
 		query,
 		schedule.ID,
@@ -46,7 +44,6 @@ VALUES ($1, $2, $3, $4, $5, $6);
 }
 
 func (r *ScheduleRepository) GetByRoomID(ctx context.Context, roomID string) (*entities.Schedule, error) {
-	db := ResolveDB(DBFromContext(ctx), r.pool)
 	const query = `
 SELECT id, room_id, days_of_week, start_time, end_time, created_at
 FROM schedules
@@ -59,7 +56,7 @@ WHERE room_id = $1;
 		endTimeValue   time.Time
 	)
 
-	err := db.QueryRow(ctx, query, roomID).Scan(
+	err := r.db.QueryRow(ctx, query, roomID).Scan(
 		&schedule.ID,
 		&schedule.RoomID,
 		&schedule.DaysOfWeek,

@@ -7,15 +7,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func ResolveDB(txOrCtx DB, pool *pgxpool.Pool) DB {
-	if txOrCtx != nil {
-		return txOrCtx
-	}
-
-	return pool
+type RowScanner interface {
+	Scan(dest ...any) error
 }
 
 func IsNotFound(err error) bool {

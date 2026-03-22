@@ -9,21 +9,19 @@ import (
 	domaintypes "test-backend-1-kevlon-pixel/internal/core/domain/types"
 	coreports "test-backend-1-kevlon-pixel/internal/core/ports/repositories"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
 )
 
 type BookingRepository struct {
-	pool   *pgxpool.Pool
+	db     DB
 	logger *zap.Logger
 }
 
-func NewBookingRepository(pool *pgxpool.Pool, logger *zap.Logger) *BookingRepository {
-	return &BookingRepository{pool: pool, logger: logger}
+func NewBookingRepository(db DB, logger *zap.Logger) *BookingRepository {
+	return &BookingRepository{db: db, logger: logger}
 }
 
 func (r *BookingRepository) Create(ctx context.Context, booking *entities.Booking) error {
-	db := ResolveDB(DBFromContext(ctx), r.pool)
 	const query = `
 INSERT INTO bookings (id, slot_id, user_id, status, conference_link, created_at, cancelled_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7);
@@ -41,7 +39,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7);
 		cancelledAt = booking.CancelledAt.UTC()
 	}
 
-	_, err := db.Exec(
+	_, err := r.db.Exec(
 		ctx,
 		query,
 		booking.ID,
@@ -60,14 +58,13 @@ VALUES ($1, $2, $3, $4, $5, $6, $7);
 }
 
 func (r *BookingRepository) GetByID(ctx context.Context, bookingID string) (*entities.Booking, error) {
-	db := ResolveDB(DBFromContext(ctx), r.pool)
 	const query = `
 SELECT id, slot_id, user_id, status, conference_link, created_at, cancelled_at
 FROM bookings
 WHERE id = $1;
 `
 
-	booking, err := scanBooking(db.QueryRow(ctx, query, bookingID))
+	booking, err := scanBooking(r.db.QueryRow(ctx, query, bookingID))
 	if err != nil {
 		if IsNotFound(err) {
 			return nil, domainerrors.BookingNotFound(bookingID)
@@ -79,7 +76,6 @@ WHERE id = $1;
 }
 
 func (r *BookingRepository) Cancel(ctx context.Context, bookingID string, cancelledAt *time.Time) (*entities.Booking, error) {
-	db := ResolveDB(DBFromContext(ctx), r.pool)
 	const query = `
 UPDATE bookings
 SET status = 'cancelled',
@@ -88,7 +84,7 @@ WHERE id = $1
 RETURNING id, slot_id, user_id, status, conference_link, created_at, cancelled_at;
 `
 
-	booking, err := scanBooking(db.QueryRow(ctx, query, bookingID, cancelledAt))
+	booking, err := scanBooking(r.db.QueryRow(ctx, query, bookingID, cancelledAt))
 	if err != nil {
 		if IsNotFound(err) {
 			return nil, domainerrors.BookingNotFound(bookingID)
@@ -100,8 +96,6 @@ RETURNING id, slot_id, user_id, status, conference_link, created_at, cancelled_a
 }
 
 func (r *BookingRepository) List(ctx context.Context, page, pageSize int) ([]*entities.Booking, int, error) {
-	db := ResolveDB(DBFromContext(ctx), r.pool)
-
 	if page < 1 {
 		page = 1
 	}
@@ -112,7 +106,7 @@ func (r *BookingRepository) List(ctx context.Context, page, pageSize int) ([]*en
 	offset := (page - 1) * pageSize
 
 	var total int
-	if err := db.QueryRow(ctx, `SELECT COUNT(*) FROM bookings`).Scan(&total); err != nil {
+	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM bookings`).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
@@ -123,7 +117,7 @@ ORDER BY created_at DESC, id DESC
 LIMIT $1 OFFSET $2;
 `
 
-	rows, err := db.Query(ctx, query, pageSize, offset)
+	rows, err := r.db.Query(ctx, query, pageSize, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -142,7 +136,6 @@ LIMIT $1 OFFSET $2;
 }
 
 func (r *BookingRepository) ListUserFuture(ctx context.Context, userID string, now time.Time) ([]*entities.Booking, error) {
-	db := ResolveDB(DBFromContext(ctx), r.pool)
 	const query = `
 SELECT b.id, b.slot_id, b.user_id, b.status, b.conference_link, b.created_at, b.cancelled_at
 FROM bookings b
@@ -152,7 +145,7 @@ WHERE b.user_id = $1
 ORDER BY s.start_at ASC, b.id ASC;
 `
 
-	rows, err := db.Query(ctx, query, userID, now.UTC())
+	rows, err := r.db.Query(ctx, query, userID, now.UTC())
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +163,7 @@ ORDER BY s.start_at ASC, b.id ASC;
 	return bookings, rows.Err()
 }
 
-func scanBooking(scanner interface{ Scan(dest ...any) error }) (*entities.Booking, error) {
+func scanBooking(scanner RowScanner) (*entities.Booking, error) {
 	var (
 		booking     entities.Booking
 		statusValue string

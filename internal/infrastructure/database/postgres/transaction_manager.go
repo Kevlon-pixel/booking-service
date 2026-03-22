@@ -11,44 +11,44 @@ import (
 	"go.uber.org/zap"
 )
 
-type TransactionManager struct {
+type UnitOfWork struct {
 	pool   *pgxpool.Pool
 	logger *zap.Logger
 }
 
-func NewTransactionManager(pool *pgxpool.Pool, logger *zap.Logger) *TransactionManager {
+func NewUnitOfWork(pool *pgxpool.Pool, logger *zap.Logger) *UnitOfWork {
 	if logger == nil {
 		logger = zap.NewNop()
 	}
 
-	return &TransactionManager{pool: pool, logger: logger}
+	return &UnitOfWork{pool: pool, logger: logger}
 }
 
-func (m *TransactionManager) WithinTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
+func (u *UnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, repos transactions.RepositoryRegistry) error) error {
 	if fn == nil {
 		return nil
 	}
 
-	tx, err := m.pool.BeginTx(ctx, pgx.TxOptions{})
+	tx, err := u.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
-		m.logger.Error("failed to begin transaction", zap.Error(err))
+		u.logger.Error("failed to begin transaction", zap.Error(err))
 		return err
 	}
 
-	txCtx := adapterdb.ContextWithDB(ctx, tx)
-	if err := fn(txCtx); err != nil {
+	registry := adapterdb.NewRepositoryRegistry(tx, u.logger)
+	if err := fn(ctx, registry); err != nil {
 		if rbErr := tx.Rollback(ctx); rbErr != nil {
-			m.logger.Error("transaction rollback failed", zap.Error(rbErr))
+			u.logger.Error("transaction rollback failed", zap.Error(rbErr))
 		}
 		return err
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		m.logger.Error("failed to commit transaction", zap.Error(err))
+		u.logger.Error("failed to commit transaction", zap.Error(err))
 		return err
 	}
 
 	return nil
 }
 
-var _ transactions.Manager = (*TransactionManager)(nil)
+var _ transactions.UnitOfWork = (*UnitOfWork)(nil)

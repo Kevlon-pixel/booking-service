@@ -8,17 +8,16 @@ import (
 	domainerrors "test-backend-1-kevlon-pixel/internal/core/domain/errors"
 	coreports "test-backend-1-kevlon-pixel/internal/core/ports/repositories"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
 )
 
 type SlotRepository struct {
-	pool   *pgxpool.Pool
+	db     DB
 	logger *zap.Logger
 }
 
-func NewSlotRepository(pool *pgxpool.Pool, logger *zap.Logger) *SlotRepository {
-	return &SlotRepository{pool: pool, logger: logger}
+func NewSlotRepository(db DB, logger *zap.Logger) *SlotRepository {
+	return &SlotRepository{db: db, logger: logger}
 }
 
 func (r *SlotRepository) CreateBatch(ctx context.Context, slots []*entities.Slot) error {
@@ -26,7 +25,6 @@ func (r *SlotRepository) CreateBatch(ctx context.Context, slots []*entities.Slot
 		return nil
 	}
 
-	db := ResolveDB(DBFromContext(ctx), r.pool)
 	const query = `
 INSERT INTO slots (id, room_id, schedule_id, start_at, end_at, created_at)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -38,7 +36,7 @@ ON CONFLICT (room_id, start_at) DO NOTHING;
 			continue
 		}
 
-		if _, err := db.Exec(
+		if _, err := r.db.Exec(
 			ctx,
 			query,
 			slot.ID,
@@ -56,14 +54,13 @@ ON CONFLICT (room_id, start_at) DO NOTHING;
 }
 
 func (r *SlotRepository) GetByID(ctx context.Context, slotID string) (*entities.Slot, error) {
-	db := ResolveDB(DBFromContext(ctx), r.pool)
 	const query = `
 SELECT id, room_id, schedule_id, start_at, end_at, created_at
 FROM slots
 WHERE id = $1;
 `
 
-	slot, err := scanSlot(db.QueryRow(ctx, query, slotID))
+	slot, err := scanSlot(r.db.QueryRow(ctx, query, slotID))
 	if err != nil {
 		if IsNotFound(err) {
 			return nil, domainerrors.SlotNotFound(slotID)
@@ -75,7 +72,6 @@ WHERE id = $1;
 }
 
 func (r *SlotRepository) ListAvailableByRoomAndDate(ctx context.Context, roomID string, date time.Time) ([]*entities.Slot, error) {
-	db := ResolveDB(DBFromContext(ctx), r.pool)
 	dayStart := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, time.UTC)
 	dayEnd := dayStart.Add(24 * time.Hour)
 
@@ -90,7 +86,7 @@ WHERE s.room_id = $1
 ORDER BY s.start_at ASC, s.id ASC;
 `
 
-	rows, err := db.Query(ctx, query, roomID, dayStart, dayEnd)
+	rows, err := r.db.Query(ctx, query, roomID, dayStart, dayEnd)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +104,7 @@ ORDER BY s.start_at ASC, s.id ASC;
 	return slots, rows.Err()
 }
 
-func scanSlot(scanner interface{ Scan(dest ...any) error }) (*entities.Slot, error) {
+func scanSlot(scanner RowScanner) (*entities.Slot, error) {
 	var slot entities.Slot
 	err := scanner.Scan(&slot.ID, &slot.RoomID, &slot.ScheduleID, &slot.StartAt, &slot.EndAt, &slot.CreatedAt)
 	if err != nil {
