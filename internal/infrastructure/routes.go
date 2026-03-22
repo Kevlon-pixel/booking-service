@@ -14,6 +14,7 @@ func NewRouter(
 	auth *adapterhttp.AuthHandler,
 	rooms *adapterhttp.RoomHandler,
 	schedules *adapterhttp.ScheduleHandler,
+	slots *adapterhttp.SlotHandler,
 ) *gin.Engine {
 	router := gin.New()
 	router.Use(gin.Recovery())
@@ -33,6 +34,9 @@ func NewRouter(
 	}
 	if schedules != nil {
 		schedules.Register(router)
+	}
+	if slots != nil {
+		slots.Register(router)
 	}
 
 	return router

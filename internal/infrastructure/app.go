@@ -48,12 +48,14 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 		cfg.Slots.HorizonDays,
 		logger,
 	)
+	slotService := coreservices.NewSlotService(repositories.Slots(), scheduleService, logger)
 
 	healthHandler := adapterhttp.NewHealthHandler()
 	authHandler := adapterhttp.NewAuthHandler(authService, logger)
 	roomHandler := adapterhttp.NewRoomHandler(roomService, authService, logger)
 	scheduleHandler := adapterhttp.NewScheduleHandler(scheduleService, authService, logger)
-	router := NewRouter(logger, healthHandler, authHandler, roomHandler, scheduleHandler)
+	slotHandler := adapterhttp.NewSlotHandler(slotService, authService, logger)
+	router := NewRouter(logger, healthHandler, authHandler, roomHandler, scheduleHandler, slotHandler)
 
 	server := &http.Server{
 		Addr:    ":" + cfg.Server.Port,
