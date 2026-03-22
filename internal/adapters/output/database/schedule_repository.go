@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"test-backend-1-kevlon-pixel/internal/core/domain/entities"
-	domainerrors "test-backend-1-kevlon-pixel/internal/core/domain/errors"
 	coreports "test-backend-1-kevlon-pixel/internal/core/ports/repositories"
 
 	"go.uber.org/zap"
@@ -66,7 +65,7 @@ WHERE room_id = $1;
 	)
 	if err != nil {
 		if IsNotFound(err) {
-			return nil, domainerrors.InvalidRequest("schedule not found")
+			return nil, nil
 		}
 		return nil, err
 	}

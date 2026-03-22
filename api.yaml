@@ -158,6 +158,26 @@ components:
           pattern: "^([01]?[0-9]|2[0-3]):[0-5][0-9]$"
           description: Время окончания (HH:MM) в рамках дня. Интерпретируется как UTC.
 
+    CreateScheduleRequest:
+      type: object
+      required: [daysOfWeek, startTime, endTime]
+      properties:
+        daysOfWeek:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+          description: "1=РџРЅ .. 7=Р’СЃ, РґРЅРё РґРѕСЃС‚СѓРїРЅРѕСЃС‚Рё. РљР°Р¶РґРѕРµ Р·РЅР°С‡РµРЅРёРµ РґРѕР»Р¶РЅРѕ Р±С‹С‚СЊ РІ РґРёР°РїР°Р·РѕРЅРµ 1вЂ“7."
+        startTime:
+          type: string
+          pattern: "^([01]?[0-9]|2[0-3]):[0-5][0-9]$"
+          description: Р’СЂРµРјСЏ РЅР°С‡Р°Р»Р° (HH:MM) РІ СЂР°РјРєР°С… РґРЅСЏ. РРЅС‚РµСЂРїСЂРµС‚РёСЂСѓРµС‚СЃСЏ РєР°Рє UTC.
+        endTime:
+          type: string
+          pattern: "^([01]?[0-9]|2[0-3]):[0-5][0-9]$"
+          description: Р’СЂРµРјСЏ РѕРєРѕРЅС‡Р°РЅРёСЏ (HH:MM) РІ СЂР°РјРєР°С… РґРЅСЏ. РРЅС‚РµСЂРїСЂРµС‚РёСЂСѓРµС‚СЃСЏ РєР°Рє UTC.
+
     Slot:
       type: object
       required: [id, roomId, start, end]
@@ -454,7 +474,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Schedule'
+              $ref: '#/components/schemas/CreateScheduleRequest'
       responses:
         '201':
           description: Расписание сохранено

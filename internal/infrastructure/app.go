@@ -38,11 +38,22 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 	authService := coreservices.NewAuthService(cfg.Auth.JWTSecret, logger)
 	repositories := adapterdb.NewRepositoryRegistry(dbPool, logger)
 	roomService := coreservices.NewRoomService(repositories.Rooms(), domaintypes.SystemClock{}, logger)
+	uow := postgres.NewUnitOfWork(dbPool, logger)
+	scheduleService := coreservices.NewScheduleService(
+		repositories.Rooms(),
+		repositories.Schedules(),
+		repositories.Slots(),
+		uow,
+		domaintypes.SystemClock{},
+		cfg.Slots.HorizonDays,
+		logger,
+	)
 
 	healthHandler := adapterhttp.NewHealthHandler()
 	authHandler := adapterhttp.NewAuthHandler(authService, logger)
 	roomHandler := adapterhttp.NewRoomHandler(roomService, authService, logger)
-	router := NewRouter(logger, healthHandler, authHandler, roomHandler)
+	scheduleHandler := adapterhttp.NewScheduleHandler(scheduleService, authService, logger)
+	router := NewRouter(logger, healthHandler, authHandler, roomHandler, scheduleHandler)
 
 	server := &http.Server{
 		Addr:    ":" + cfg.Server.Port,
