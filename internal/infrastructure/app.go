@@ -35,8 +35,8 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 		return nil, fmt.Errorf("connect database: %w", err)
 	}
 
-	authService := coreservices.NewAuthService(cfg.Auth.JWTSecret, logger)
 	repositories := adapterdb.NewRepositoryRegistry(dbPool, logger)
+	authService := coreservices.NewAuthService(repositories.Users(), cfg.Auth.JWTSecret, domaintypes.SystemClock{}, logger)
 	roomService := coreservices.NewRoomService(repositories.Rooms(), domaintypes.SystemClock{}, logger)
 	uow := postgres.NewUnitOfWork(dbPool, logger)
 	scheduleService := coreservices.NewScheduleService(

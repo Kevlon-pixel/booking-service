@@ -32,6 +32,9 @@ VALUES ($1, $2, $3, $4, $5);
 	}
 
 	_, err := r.db.Exec(ctx, query, user.ID, user.Email, passwordHash, user.Role.String(), user.CreatedAt.UTC())
+	if IsUniqueViolation(err) {
+		return domainerrors.InvalidRequest("email is already in use")
+	}
 	return err
 }
 
