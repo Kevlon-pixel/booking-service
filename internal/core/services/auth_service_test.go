@@ -1,4 +1,4 @@
-package unit
+package services_test
 
 import (
 	"context"
@@ -15,7 +15,10 @@ import (
 	coreservices "test-backend-1-kevlon-pixel/internal/core/services"
 )
 
-const testJWTSecret = "test-secret"
+const (
+	testJWTSecret      = "test-secret"
+	otherTestJWTSecret = "other-test-secret"
+)
 
 type fixedClock struct {
 	now time.Time
@@ -274,6 +277,85 @@ func TestAuthServiceDummyLoginUsesFixedUserIDs(t *testing.T) {
 	}
 }
 
+func TestAuthServiceDummyLoginRejectsInvalidRole(t *testing.T) {
+	t.Parallel()
+
+	service := coreservices.NewAuthService(&stubUserRepository{}, testJWTSecret, fixedClock{now: time.Now().UTC()}, nil)
+
+	token, err := service.DummyLogin(context.Background(), domaintypes.Role("guest"))
+	if err == nil {
+		t.Fatal("expected invalid request error")
+	}
+	if token != "" {
+		t.Fatalf("expected empty token, got %q", token)
+	}
+
+	assertDomainErrorCode(t, err, domainerrors.ErrorCodeInvalidRequest)
+}
+
+func TestAuthServiceParseTokenRejectsEmptyToken(t *testing.T) {
+	t.Parallel()
+
+	service := coreservices.NewAuthService(&stubUserRepository{}, testJWTSecret, fixedClock{now: time.Now().UTC()}, nil)
+
+	claims, err := service.ParseToken("")
+	if err == nil {
+		t.Fatal("expected unauthorized error")
+	}
+	if claims != nil {
+		t.Fatal("expected nil claims for empty token")
+	}
+
+	assertDomainErrorCode(t, err, domainerrors.ErrorCodeUnauthorized)
+}
+
+func TestAuthServiceParseTokenRejectsWrongSecret(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 3, 24, 12, 0, 0, 0, time.UTC)
+	issuer := coreservices.NewAuthService(&stubUserRepository{}, otherTestJWTSecret, fixedClock{now: now}, nil)
+	parser := coreservices.NewAuthService(&stubUserRepository{}, testJWTSecret, fixedClock{now: now}, nil)
+
+	token, err := issuer.DummyLogin(context.Background(), domaintypes.RoleUser)
+	if err != nil {
+		t.Fatalf("DummyLogin returned error: %v", err)
+	}
+
+	claims, err := parser.ParseToken(token)
+	if err == nil {
+		t.Fatal("expected invalid token error")
+	}
+	if claims != nil {
+		t.Fatal("expected nil claims for token with wrong secret")
+	}
+
+	assertDomainErrorCode(t, err, domainerrors.ErrorCodeUnauthorized)
+}
+
+func TestAuthServiceParseTokenRejectsUnexpectedSigningMethod(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 3, 24, 12, 0, 0, 0, time.UTC)
+	service := coreservices.NewAuthService(&stubUserRepository{}, testJWTSecret, fixedClock{now: now}, nil)
+
+	token := signedTokenWithMethod(t, jwt.SigningMethodHS384, testJWTSecret, jwt.MapClaims{
+		"user_id": "user-1",
+		"role":    "user",
+		"exp":     now.Add(time.Hour).Unix(),
+		"iat":     now.Unix(),
+	})
+
+	claims, err := service.ParseToken(token)
+	if err == nil {
+		t.Fatal("expected invalid token error")
+	}
+	if claims != nil {
+		t.Fatal("expected nil claims for unexpected signing method")
+	}
+
+	assertDomainErrorCode(t, err, domainerrors.ErrorCodeUnauthorized)
+}
+
 func TestAuthServiceParseTokenRejectsExpiredToken(t *testing.T) {
 	t.Parallel()
 
@@ -346,6 +428,100 @@ func TestAuthServiceParseTokenRejectsEmptyUserID(t *testing.T) {
 	assertDomainErrorCode(t, err, domainerrors.ErrorCodeUnauthorized)
 }
 
+func TestAuthServiceParseTokenRejectsMissingUserID(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 3, 24, 12, 0, 0, 0, time.UTC)
+	service := coreservices.NewAuthService(&stubUserRepository{}, testJWTSecret, fixedClock{now: now}, nil)
+
+	token := signedToken(t, testJWTSecret, jwt.MapClaims{
+		"role": "user",
+		"exp":  now.Add(time.Hour).Unix(),
+		"iat":  now.Unix(),
+	})
+
+	claims, err := service.ParseToken(token)
+	if err == nil {
+		t.Fatal("expected invalid user_id error")
+	}
+	if claims != nil {
+		t.Fatal("expected nil claims for token without user_id")
+	}
+
+	assertDomainErrorCode(t, err, domainerrors.ErrorCodeUnauthorized)
+}
+
+func TestAuthServiceParseTokenRejectsMissingRole(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 3, 24, 12, 0, 0, 0, time.UTC)
+	service := coreservices.NewAuthService(&stubUserRepository{}, testJWTSecret, fixedClock{now: now}, nil)
+
+	token := signedToken(t, testJWTSecret, jwt.MapClaims{
+		"user_id": "user-1",
+		"exp":     now.Add(time.Hour).Unix(),
+		"iat":     now.Unix(),
+	})
+
+	claims, err := service.ParseToken(token)
+	if err == nil {
+		t.Fatal("expected invalid role error")
+	}
+	if claims != nil {
+		t.Fatal("expected nil claims for token without role")
+	}
+
+	assertDomainErrorCode(t, err, domainerrors.ErrorCodeUnauthorized)
+}
+
+func TestAuthServiceParseTokenRejectsNonStringClaims(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 3, 24, 12, 0, 0, 0, time.UTC)
+	service := coreservices.NewAuthService(&stubUserRepository{}, testJWTSecret, fixedClock{now: now}, nil)
+
+	tests := []struct {
+		name   string
+		claims jwt.MapClaims
+	}{
+		{
+			name: "numeric role",
+			claims: jwt.MapClaims{
+				"user_id": "user-1",
+				"role":    123,
+				"exp":     now.Add(time.Hour).Unix(),
+				"iat":     now.Unix(),
+			},
+		},
+		{
+			name: "numeric user_id",
+			claims: jwt.MapClaims{
+				"user_id": 123,
+				"role":    "user",
+				"exp":     now.Add(time.Hour).Unix(),
+				"iat":     now.Unix(),
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			token := signedToken(t, testJWTSecret, tt.claims)
+			claims, err := service.ParseToken(token)
+			if err == nil {
+				t.Fatal("expected invalid token error")
+			}
+			if claims != nil {
+				t.Fatal("expected nil claims")
+			}
+
+			assertDomainErrorCode(t, err, domainerrors.ErrorCodeUnauthorized)
+		})
+	}
+}
+
 func assertDomainErrorCode(t *testing.T, err error, want domainerrors.ErrorCode) {
 	t.Helper()
 
@@ -361,7 +537,13 @@ func assertDomainErrorCode(t *testing.T, err error, want domainerrors.ErrorCode)
 func signedToken(t *testing.T, secret string, claims jwt.MapClaims) string {
 	t.Helper()
 
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return signedTokenWithMethod(t, jwt.SigningMethodHS256, secret, claims)
+}
+
+func signedTokenWithMethod(t *testing.T, method jwt.SigningMethod, secret string, claims jwt.MapClaims) string {
+	t.Helper()
+
+	token := jwt.NewWithClaims(method, claims)
 	signed, err := token.SignedString([]byte(secret))
 	if err != nil {
 		t.Fatalf("SignedString returned error: %v", err)

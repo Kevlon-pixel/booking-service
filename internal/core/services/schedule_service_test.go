@@ -1,4 +1,4 @@
-package unit
+package services_test
 
 import (
 	"context"
@@ -311,6 +311,50 @@ func TestScheduleServiceCreatePropagatesSlotCreationError(t *testing.T) {
 	}
 }
 
+func TestScheduleServiceCreatePropagatesScheduleCreateError(t *testing.T) {
+	t.Parallel()
+
+	expectedErr := errors.New("insert schedule failed")
+	roomRepo := &stubRoomRepository{
+		getByIDFn: func(_ context.Context, roomID string) (*entities.Room, error) {
+			return &entities.Room{ID: roomID, Name: "Alpha"}, nil
+		},
+	}
+	scheduleRepo := &stubScheduleRepository{
+		getByRoomIDFn: func(_ context.Context, _ string) (*entities.Schedule, error) {
+			return nil, nil
+		},
+		createFn: func(_ context.Context, _ *entities.Schedule) error {
+			return expectedErr
+		},
+	}
+	slotRepo := &stubSlotRepository{}
+	uow := &stubUnitOfWork{
+		registry: &stubRepositoryRegistry{
+			rooms:     roomRepo,
+			schedules: scheduleRepo,
+			slots:     slotRepo,
+		},
+	}
+	service := coreservices.NewScheduleService(roomRepo, scheduleRepo, slotRepo, uow, fixedClock{now: time.Now().UTC()}, 2, nil)
+
+	schedule, err := service.Create(context.Background(), serviceports.CreateScheduleInput{
+		RoomID:     "room-1",
+		DaysOfWeek: []int{1, 2, 3, 4, 5, 6, 7},
+		StartTime:  "09:00",
+		EndTime:    "10:00",
+	}, domaintypes.RoleAdmin)
+	if !errors.Is(err, expectedErr) {
+		t.Fatalf("expected schedule creation error, got %v", err)
+	}
+	if schedule != nil {
+		t.Fatal("expected nil schedule")
+	}
+	if slotRepo.createBatchCalls != 0 {
+		t.Fatalf("slots should not be created after schedule create error, got %d calls", slotRepo.createBatchCalls)
+	}
+}
+
 func TestScheduleServiceEnsureSlotsForDateRejectsInvalidInput(t *testing.T) {
 	t.Parallel()
 
@@ -432,6 +476,102 @@ func TestScheduleServiceEnsureSlotsForDateGeneratesSlots(t *testing.T) {
 	}
 	expectSlotTime(t, slots[0], "room-1", "schedule-1", time.Date(2026, 3, 25, 13, 0, 0, 0, time.UTC), time.Date(2026, 3, 25, 13, 30, 0, 0, time.UTC), now)
 	expectSlotTime(t, slots[1], "room-1", "schedule-1", time.Date(2026, 3, 25, 13, 30, 0, 0, time.UTC), time.Date(2026, 3, 25, 14, 0, 0, 0, time.UTC), now)
+}
+
+func TestScheduleServiceEnsureSlotsForDatePropagatesRoomLookupError(t *testing.T) {
+	t.Parallel()
+
+	expectedErr := domainerrors.RoomNotFound("room-404")
+	roomRepo := &stubRoomRepository{
+		getByIDFn: func(_ context.Context, roomID string) (*entities.Room, error) {
+			return nil, expectedErr
+		},
+	}
+	uow := &stubUnitOfWork{
+		registry: &stubRepositoryRegistry{
+			rooms:     roomRepo,
+			schedules: &stubScheduleRepository{},
+			slots:     &stubSlotRepository{},
+		},
+	}
+	service := coreservices.NewScheduleService(roomRepo, nil, nil, uow, fixedClock{now: time.Date(2026, 3, 24, 15, 4, 0, 0, time.UTC)}, 3, nil)
+
+	err := service.EnsureSlotsForDate(context.Background(), "room-404", time.Date(2026, 3, 24, 0, 0, 0, 0, time.UTC))
+	if !errors.Is(err, domainerrors.ErrRoomNotFound) {
+		t.Fatalf("expected room lookup error, got %v", err)
+	}
+}
+
+func TestScheduleServiceEnsureSlotsForDatePropagatesScheduleLookupError(t *testing.T) {
+	t.Parallel()
+
+	expectedErr := errors.New("schedule lookup failed")
+	now := time.Date(2026, 3, 24, 15, 4, 0, 0, time.UTC)
+	roomRepo := &stubRoomRepository{
+		getByIDFn: func(_ context.Context, roomID string) (*entities.Room, error) {
+			return &entities.Room{ID: roomID, Name: "Alpha"}, nil
+		},
+	}
+	scheduleRepo := &stubScheduleRepository{
+		getByRoomIDFn: func(_ context.Context, _ string) (*entities.Schedule, error) {
+			return nil, expectedErr
+		},
+	}
+	uow := &stubUnitOfWork{
+		registry: &stubRepositoryRegistry{
+			rooms:     roomRepo,
+			schedules: scheduleRepo,
+			slots:     &stubSlotRepository{},
+		},
+	}
+	service := coreservices.NewScheduleService(roomRepo, scheduleRepo, nil, uow, fixedClock{now: now}, 3, nil)
+
+	err := service.EnsureSlotsForDate(context.Background(), "room-1", now)
+	if !errors.Is(err, expectedErr) {
+		t.Fatalf("expected schedule lookup error, got %v", err)
+	}
+}
+
+func TestScheduleServiceEnsureSlotsForDatePropagatesSlotCreateError(t *testing.T) {
+	t.Parallel()
+
+	expectedErr := errors.New("slot create failed")
+	now := time.Date(2026, 3, 24, 15, 4, 0, 0, time.UTC)
+	roomRepo := &stubRoomRepository{
+		getByIDFn: func(_ context.Context, roomID string) (*entities.Room, error) {
+			return &entities.Room{ID: roomID, Name: "Alpha"}, nil
+		},
+	}
+	scheduleRepo := &stubScheduleRepository{
+		getByRoomIDFn: func(_ context.Context, roomID string) (*entities.Schedule, error) {
+			return entities.NewSchedule(
+				"schedule-1",
+				roomID,
+				[]int{1, 2, 3, 4, 5, 6, 7},
+				time.Date(2000, 1, 1, 13, 0, 0, 0, time.UTC),
+				time.Date(2000, 1, 1, 14, 0, 0, 0, time.UTC),
+				now,
+			), nil
+		},
+	}
+	slotRepo := &stubSlotRepository{
+		createBatchFn: func(_ context.Context, _ []*entities.Slot) error {
+			return expectedErr
+		},
+	}
+	uow := &stubUnitOfWork{
+		registry: &stubRepositoryRegistry{
+			rooms:     roomRepo,
+			schedules: scheduleRepo,
+			slots:     slotRepo,
+		},
+	}
+	service := coreservices.NewScheduleService(roomRepo, scheduleRepo, slotRepo, uow, fixedClock{now: now}, 3, nil)
+
+	err := service.EnsureSlotsForDate(context.Background(), "room-1", now.AddDate(0, 0, 1))
+	if !errors.Is(err, expectedErr) {
+		t.Fatalf("expected slot create error, got %v", err)
+	}
 }
 
 func expectSlotTime(t *testing.T, slot *entities.Slot, wantRoomID, wantScheduleID string, wantStart, wantEnd, wantCreatedAt time.Time) {
