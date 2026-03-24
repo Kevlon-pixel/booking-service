@@ -2,7 +2,7 @@ COMPOSE ?= docker compose
 DB_USER ?= postgres
 DB_NAME ?= room_booking
 
-.PHONY: help up down restart logs ps wait-db migrate seed test lint swagger
+.PHONY: help up down restart logs ps wait-db migrate seed test test-e2e lint swagger
 
 help:
 	@echo "Available targets:"
@@ -14,6 +14,7 @@ help:
 	@echo "  make migrate  - run database migrations"
 	@echo "  make seed     - reset and populate all tables with test data"
 	@echo "  make test     - run Go tests"
+	@echo "  make test-e2e - run end-to-end tests against BASE_URL"
 	@echo "  make lint     - run golangci-lint"
 	@echo "  make swagger  - regenerate Swagger docs"
 
@@ -44,6 +45,9 @@ seed: migrate
 
 test:
 	go test ./...
+
+test-e2e:
+	go test -tags=e2e ./test/e2e/...
 
 lint:
 	golangci-lint run
