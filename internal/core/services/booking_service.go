@@ -11,6 +11,7 @@ import (
 	"test-backend-1-kevlon-pixel/internal/core/domain/entities"
 	domainerrors "test-backend-1-kevlon-pixel/internal/core/domain/errors"
 	domaintypes "test-backend-1-kevlon-pixel/internal/core/domain/types"
+	externalports "test-backend-1-kevlon-pixel/internal/core/ports/external"
 	repoports "test-backend-1-kevlon-pixel/internal/core/ports/repositories"
 	serviceports "test-backend-1-kevlon-pixel/internal/core/ports/services"
 )
@@ -21,15 +22,17 @@ const (
 )
 
 type BookingService struct {
-	bookings repoports.BookingRepository
-	slots    repoports.SlotRepository
-	clock    domaintypes.Clock
-	logger   *zap.Logger
+	bookings         repoports.BookingRepository
+	slots            repoports.SlotRepository
+	conferenceClient externalports.ConferenceClient
+	clock            domaintypes.Clock
+	logger           *zap.Logger
 }
 
 func NewBookingService(
 	bookings repoports.BookingRepository,
 	slots repoports.SlotRepository,
+	conferenceClient externalports.ConferenceClient,
 	clock domaintypes.Clock,
 	logger *zap.Logger,
 ) *BookingService {
@@ -41,10 +44,11 @@ func NewBookingService(
 	}
 
 	return &BookingService{
-		bookings: bookings,
-		slots:    slots,
-		clock:    clock,
-		logger:   logger,
+		bookings:         bookings,
+		slots:            slots,
+		conferenceClient: conferenceClient,
+		clock:            clock,
+		logger:           logger,
 	}
 }
 
@@ -70,11 +74,37 @@ func (s *BookingService) Create(ctx context.Context, input serviceports.CreateBo
 
 	booking := entities.NewBooking(uuid.NewString(), slotID, actorUserID, domaintypes.BookingStatusActive, now)
 	if input.CreateConferenceLink {
-		link := buildConferenceLink(booking.ID)
+		if s.conferenceClient == nil {
+			return nil, fmt.Errorf("conference client is not configured")
+		}
+
+		link, err := s.conferenceClient.CreateConferenceLink(ctx, booking.ID)
+		if err != nil {
+			s.logger.Error("failed to create conference link", zap.Error(err), zap.String("booking_id", booking.ID))
+			return nil, fmt.Errorf("create conference link: %w", err)
+		}
 		booking.ConferenceLink = &link
 	}
 
 	if err := s.bookings.Create(ctx, booking); err != nil {
+		if input.CreateConferenceLink {
+			if deleteErr := s.conferenceClient.DeleteConferenceLink(ctx, booking.ID); deleteErr != nil {
+				s.logger.Error(
+					"failed to compensate conference link after booking persistence error",
+					zap.Error(deleteErr),
+					zap.String("booking_id", booking.ID),
+				)
+			}
+
+			s.logger.Error(
+				"failed to persist booking after conference link creation",
+				zap.Error(err),
+				zap.String("slot_id", slotID),
+				zap.String("user_id", actorUserID),
+			)
+			return nil, fmt.Errorf("persist booking with conference link: %w", err)
+		}
+
 		s.logger.Error("failed to create booking", zap.Error(err), zap.String("slot_id", slotID), zap.String("user_id", actorUserID))
 		return nil, err
 	}
@@ -163,10 +193,6 @@ func normalizePagination(page, pageSize int) (int, int, error) {
 	}
 
 	return page, pageSize, nil
-}
-
-func buildConferenceLink(bookingID string) string {
-	return fmt.Sprintf("https://conference.local/bookings/%s", bookingID)
 }
 
 var _ serviceports.BookingService = (*BookingService)(nil)

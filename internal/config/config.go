@@ -11,10 +11,11 @@ import (
 )
 
 type Config struct {
-	Server   ServerConfig
-	Database DatabaseConfig
-	Auth     AuthConfig
-	Slots    SlotConfig
+	Server     ServerConfig
+	Database   DatabaseConfig
+	Auth       AuthConfig
+	Slots      SlotConfig
+	Conference ConferenceConfig
 }
 
 type ServerConfig struct {
@@ -37,6 +38,10 @@ type AuthConfig struct {
 
 type SlotConfig struct {
 	HorizonDays int
+}
+
+type ConferenceConfig struct {
+	MockMode string
 }
 
 func Load() (*Config, error) {
@@ -76,6 +81,9 @@ func Load() (*Config, error) {
 		},
 		Slots: SlotConfig{
 			HorizonDays: slotHorizonDays,
+		},
+		Conference: ConferenceConfig{
+			MockMode: getEnv("CONFERENCE_MOCK_MODE", "success"),
 		},
 	}, nil
 }

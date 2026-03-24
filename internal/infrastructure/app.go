@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	adapterhttp "test-backend-1-kevlon-pixel/internal/adapters/input/http"
+	adapterconference "test-backend-1-kevlon-pixel/internal/adapters/output/conference"
 	adapterdb "test-backend-1-kevlon-pixel/internal/adapters/output/database"
 	"test-backend-1-kevlon-pixel/internal/config"
 	domaintypes "test-backend-1-kevlon-pixel/internal/core/domain/types"
@@ -49,7 +50,8 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 		logger,
 	)
 	slotService := coreservices.NewSlotService(repositories.Slots(), scheduleService, logger)
-	bookingService := coreservices.NewBookingService(repositories.Bookings(), repositories.Slots(), domaintypes.SystemClock{}, logger)
+	conferenceClient := adapterconference.NewMockClient(cfg.Conference.MockMode, logger)
+	bookingService := coreservices.NewBookingService(repositories.Bookings(), repositories.Slots(), conferenceClient, domaintypes.SystemClock{}, logger)
 
 	healthHandler := adapterhttp.NewHealthHandler()
 	authHandler := adapterhttp.NewAuthHandler(authService, logger)
