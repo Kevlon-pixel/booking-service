@@ -32,6 +32,24 @@ services:
       ]
     restart: "no"
 
+  seed:
+    image: postgres:17-alpine
+    profiles: ["manual"]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - ./test/seed.sql:/seed.sql:ro
+    command:
+      [
+        "sh",
+        "-c",
+        "psql \"postgres://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@db:5432/${DB_NAME:-room_booking}?sslmode=${DB_SSLMODE:-disable}\" -v ON_ERROR_STOP=1 -f /seed.sql"
+      ]
+    restart: "no"
+
   app:
     build:
       context: .
