@@ -49,13 +49,15 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 		logger,
 	)
 	slotService := coreservices.NewSlotService(repositories.Slots(), scheduleService, logger)
+	bookingService := coreservices.NewBookingService(repositories.Bookings(), repositories.Slots(), domaintypes.SystemClock{}, logger)
 
 	healthHandler := adapterhttp.NewHealthHandler()
 	authHandler := adapterhttp.NewAuthHandler(authService, logger)
 	roomHandler := adapterhttp.NewRoomHandler(roomService, authService, logger)
 	scheduleHandler := adapterhttp.NewScheduleHandler(scheduleService, authService, logger)
 	slotHandler := adapterhttp.NewSlotHandler(slotService, authService, logger)
-	router := NewRouter(logger, healthHandler, authHandler, roomHandler, scheduleHandler, slotHandler)
+	bookingHandler := adapterhttp.NewBookingHandler(bookingService, authService, logger)
+	router := NewRouter(logger, healthHandler, authHandler, roomHandler, scheduleHandler, slotHandler, bookingHandler)
 
 	server := &http.Server{
 		Addr:    ":" + cfg.Server.Port,
