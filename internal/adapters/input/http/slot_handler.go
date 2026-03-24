@@ -40,6 +40,20 @@ func (h *SlotHandler) Register(router *gin.Engine) {
 	rooms.GET("/:roomId/slots/list", h.List)
 }
 
+// List godoc
+// @Summary List available slots
+// @Description Returns available booking slots for the selected room and date.
+// @Tags Slots
+// @Produce json
+// @Security BearerAuth
+// @Param roomId path string true "Room ID" format(uuid)
+// @Param date query string true "Date in YYYY-MM-DD format"
+// @Success 200 {object} dto.SlotsResponse
+// @Failure 400 {object} dto.ErrorResponse
+// @Failure 401 {object} dto.ErrorResponse
+// @Failure 404 {object} dto.ErrorResponse
+// @Failure 500 {object} dto.ErrorResponse
+// @Router /rooms/{roomId}/slots/list [get]
 func (h *SlotHandler) List(c *gin.Context) {
 	claims, ok := middleware.GetClaims(c)
 	if !ok {

@@ -5,6 +5,8 @@ import (
 	"test-backend-1-kevlon-pixel/internal/middleware"
 
 	"github.com/gin-gonic/gin"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
 	"go.uber.org/zap"
 )
 
@@ -24,6 +26,7 @@ func NewRouter(
 		router.Use(middleware.RequestLogger(logger))
 	}
 
+	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	if health != nil {
 		health.Register(router)
 	}

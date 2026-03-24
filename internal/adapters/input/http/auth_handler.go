@@ -29,6 +29,17 @@ func (h *AuthHandler) Register(router *gin.Engine) {
 	router.POST("/dummyLogin", h.DummyLogin)
 }
 
+// RegisterUser godoc
+// @Summary Register user
+// @Description Creates a new user with email, password and role.
+// @Tags Auth
+// @Accept json
+// @Produce json
+// @Param request body dto.RegisterRequest true "Register request"
+// @Success 201 {object} dto.UserResponse
+// @Failure 400 {object} dto.ErrorResponse
+// @Failure 500 {object} dto.ErrorResponse
+// @Router /register [post]
 func (h *AuthHandler) RegisterUser(c *gin.Context) {
 	var request dto.RegisterRequest
 
@@ -51,11 +62,23 @@ func (h *AuthHandler) RegisterUser(c *gin.Context) {
 		return
 	}
 
-	c.JSON(nethttp.StatusCreated, gin.H{
-		"user": mappers.UserToDTO(user),
+	c.JSON(nethttp.StatusCreated, dto.UserResponse{
+		User: mappers.UserToDTO(user),
 	})
 }
 
+// LoginUser godoc
+// @Summary Login user
+// @Description Authenticates user by email and password and returns JWT.
+// @Tags Auth
+// @Accept json
+// @Produce json
+// @Param request body dto.LoginRequest true "Login request"
+// @Success 200 {object} dto.TokenResponse
+// @Failure 400 {object} dto.ErrorResponse
+// @Failure 401 {object} dto.ErrorResponse
+// @Failure 500 {object} dto.ErrorResponse
+// @Router /login [post]
 func (h *AuthHandler) LoginUser(c *gin.Context) {
 	var request dto.LoginRequest
 
@@ -75,6 +98,17 @@ func (h *AuthHandler) LoginUser(c *gin.Context) {
 	c.JSON(nethttp.StatusOK, dto.TokenResponse{Token: token})
 }
 
+// DummyLogin godoc
+// @Summary Get test JWT by role
+// @Description Returns a test JWT with a fixed user_id for the selected role.
+// @Tags Auth
+// @Accept json
+// @Produce json
+// @Param request body dto.DummyLoginRequest true "Dummy login request"
+// @Success 200 {object} dto.TokenResponse
+// @Failure 400 {object} dto.ErrorResponse
+// @Failure 500 {object} dto.ErrorResponse
+// @Router /dummyLogin [post]
 func (h *AuthHandler) DummyLogin(c *gin.Context) {
 	var request dto.DummyLoginRequest
 

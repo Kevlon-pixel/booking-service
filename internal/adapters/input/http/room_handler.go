@@ -40,6 +40,16 @@ func (h *RoomHandler) Register(router *gin.Engine) {
 	rooms.POST("/create", middleware.RequireRole(domaintypes.RoleAdmin), h.Create)
 }
 
+// List godoc
+// @Summary List rooms
+// @Description Returns the list of meeting rooms available to authenticated users.
+// @Tags Rooms
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} dto.RoomsResponse
+// @Failure 401 {object} dto.ErrorResponse
+// @Failure 500 {object} dto.ErrorResponse
+// @Router /rooms/list [get]
 func (h *RoomHandler) List(c *gin.Context) {
 	claims, ok := middleware.GetClaims(c)
 	if !ok {
@@ -58,6 +68,20 @@ func (h *RoomHandler) List(c *gin.Context) {
 	})
 }
 
+// Create godoc
+// @Summary Create room
+// @Description Creates a new meeting room. Admin role required.
+// @Tags Rooms
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param request body dto.CreateRoomRequest true "Create room request"
+// @Success 201 {object} dto.RoomResponse
+// @Failure 400 {object} dto.ErrorResponse
+// @Failure 401 {object} dto.ErrorResponse
+// @Failure 403 {object} dto.ErrorResponse
+// @Failure 500 {object} dto.ErrorResponse
+// @Router /rooms/create [post]
 func (h *RoomHandler) Create(c *gin.Context) {
 	claims, ok := middleware.GetClaims(c)
 	if !ok {

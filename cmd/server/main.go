@@ -8,12 +8,23 @@ import (
 	"syscall"
 	"time"
 
+	_ "test-backend-1-kevlon-pixel/docs"
 	"test-backend-1-kevlon-pixel/internal/config"
 	"test-backend-1-kevlon-pixel/internal/infrastructure"
 	"test-backend-1-kevlon-pixel/pkg/logger"
 
 	"go.uber.org/zap"
 )
+
+// @title Room Booking Service API
+// @version 1.0
+// @description Service for booking meeting rooms.
+// @BasePath /
+// @schemes http
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
+// @description JWT bearer token in the format "Bearer <token>".
 
 func main() {
 	bootstrapLogger := logger.NewFromGinMode("debug")

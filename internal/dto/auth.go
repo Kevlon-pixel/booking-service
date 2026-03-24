@@ -21,6 +21,10 @@ type TokenResponse struct {
 	Token string `json:"token"`
 }
 
+type UserResponse struct {
+	User *User `json:"user"`
+}
+
 type User struct {
 	ID        string     `json:"id"`
 	Email     string     `json:"email"`

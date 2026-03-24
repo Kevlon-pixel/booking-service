@@ -41,6 +41,23 @@ func (h *ScheduleHandler) Register(router *gin.Engine) {
 	rooms.POST("/:roomId/schedule/create", middleware.RequireRole(domaintypes.RoleAdmin), h.Create)
 }
 
+// Create godoc
+// @Summary Create room schedule
+// @Description Creates room availability schedule once. Admin role required.
+// @Tags Schedules
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param roomId path string true "Room ID" format(uuid)
+// @Param request body dto.CreateScheduleRequest true "Create schedule request"
+// @Success 201 {object} dto.ScheduleResponse
+// @Failure 400 {object} dto.ErrorResponse
+// @Failure 401 {object} dto.ErrorResponse
+// @Failure 403 {object} dto.ErrorResponse
+// @Failure 404 {object} dto.ErrorResponse
+// @Failure 409 {object} dto.ErrorResponse
+// @Failure 500 {object} dto.ErrorResponse
+// @Router /rooms/{roomId}/schedule/create [post]
 func (h *ScheduleHandler) Create(c *gin.Context) {
 	claims, ok := middleware.GetClaims(c)
 	if !ok {
