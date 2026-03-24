@@ -1,0 +1,29 @@
+run:
+  timeout: 1m
+  tests: false
+  modules-download-mode: readonly
+
+linters:
+  disable-all: true
+  enable:
+    - bodyclose
+    - errcheck
+    - govet
+    - ineffassign
+    - misspell
+    - staticcheck
+    - unconvert
+    - unused
+
+issues:
+  exclude-rules:
+    - path: ^docs/
+      linters:
+        - bodyclose
+        - errcheck
+        - govet
+        - ineffassign
+        - misspell
+        - staticcheck
+        - unconvert
+        - unused
