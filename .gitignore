@@ -29,3 +29,4 @@ vendor/
 
 .DS_Store
 
+.gocache-test/

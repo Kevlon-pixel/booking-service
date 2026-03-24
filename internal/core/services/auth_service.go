@@ -135,14 +135,22 @@ func (s *AuthService) ParseToken(token string) (*serviceports.AuthClaims, error)
 	if !ok || !parsedToken.Valid {
 		return nil, domainerrors.Unauthorized("invalid token claims")
 	}
+	now := s.clock.Now().UTC()
+	if claims.ExpiresAt != nil && !claims.ExpiresAt.After(now) {
+		return nil, domainerrors.Unauthorized("token is expired")
+	}
 
 	role, ok := domaintypes.ParseRole(claims.Role)
 	if !ok {
 		return nil, domainerrors.Unauthorized("invalid role in token")
 	}
+	userID := strings.TrimSpace(claims.UserID)
+	if userID == "" {
+		return nil, domainerrors.Unauthorized("invalid user_id in token")
+	}
 
 	return &serviceports.AuthClaims{
-		UserID: claims.UserID,
+		UserID: userID,
 		Role:   role,
 	}, nil
 }
