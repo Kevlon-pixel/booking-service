@@ -5,8 +5,8 @@ SET TIME ZONE 'UTC';
 TRUNCATE bookings, slots, schedules, rooms, users CASCADE;
 
 INSERT INTO users (id, email, password_hash, role, created_at) VALUES
-    ('00000000-0000-0000-0000-000000000001', 'admin@avito.ru', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'admin', NOW()),
-    ('00000000-0000-0000-0000-000000000002', 'user@avito.ru', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'user', NOW());
+    ('00000000-0000-0000-0000-000000000001', 'admin@example.com', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'admin', NOW()),
+    ('00000000-0000-0000-0000-000000000002', 'user@example.com', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'user', NOW());
 
 INSERT INTO rooms (id, name, description, capacity, created_at) VALUES
     ('10000000-0000-0000-0000-000000000001', 'Avito Focus', 'Small room for quick syncs and interviews.', 4, NOW()),
