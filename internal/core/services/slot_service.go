@@ -15,12 +15,14 @@ import (
 )
 
 type SlotService struct {
+	rooms  repoports.RoomRepository
 	slots  repoports.SlotRepository
 	clock  domaintypes.Clock
 	logger *zap.Logger
 }
 
 func NewSlotService(
+	rooms repoports.RoomRepository,
 	slots repoports.SlotRepository,
 	clock domaintypes.Clock,
 	logger *zap.Logger,
@@ -33,6 +35,7 @@ func NewSlotService(
 	}
 
 	return &SlotService{
+		rooms:  rooms,
 		slots:  slots,
 		clock:  clock,
 		logger: logger,
@@ -52,6 +55,11 @@ func (s *SlotService) ListAvailableByRoomAndDate(ctx context.Context, roomID str
 	date = normalizeDate(date)
 	if date.IsZero() {
 		return nil, domainerrors.InvalidRequest("date is required")
+	}
+
+	if _, err := s.rooms.GetByID(ctx, roomID); err != nil {
+		s.logger.Error("failed to get room before listing slots", zap.Error(err), zap.String("room_id", roomID))
+		return nil, err
 	}
 
 	slots, err := s.slots.ListAvailableByRoomAndDate(ctx, roomID, date)

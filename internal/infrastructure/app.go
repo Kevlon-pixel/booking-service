@@ -52,7 +52,7 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 		domaintypes.SystemClock{},
 		logger,
 	)
-	slotService := coreservices.NewSlotService(repositories.Slots(), domaintypes.SystemClock{}, logger)
+	slotService := coreservices.NewSlotService(repositories.Rooms(), repositories.Slots(), domaintypes.SystemClock{}, logger)
 	slotMaintenanceService := coreservices.NewSlotMaintenanceService(
 		repositories.Schedules(),
 		repositories.Slots(),

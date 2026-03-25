@@ -33,6 +33,14 @@ func TestSlotServiceListAvailableAllowsAdminAndUser(t *testing.T) {
 				{ID: "slot-1", RoomID: "room-1"},
 				{ID: "slot-2", RoomID: "room-1"},
 			}
+			roomRepo := &stubRoomRepository{
+				getByIDFn: func(_ context.Context, roomID string) (*entities.Room, error) {
+					if roomID != "room-1" {
+						t.Fatalf("unexpected roomID in room lookup: %q", roomID)
+					}
+					return &entities.Room{ID: roomID, Name: "Alpha"}, nil
+				},
+			}
 			slotRepo := &stubSlotRepository{
 				listAvailableByRoomAndDateFn: func(_ context.Context, roomID string, gotDate time.Time) ([]*entities.Slot, error) {
 					if roomID != "room-1" {
@@ -45,7 +53,7 @@ func TestSlotServiceListAvailableAllowsAdminAndUser(t *testing.T) {
 					return expectedSlots, nil
 				},
 			}
-			service := coreservices.NewSlotService(slotRepo, fixedClock{now: expectedDate.AddDate(0, 0, 1)}, nil)
+			service := coreservices.NewSlotService(roomRepo, slotRepo, fixedClock{now: expectedDate.AddDate(0, 0, 1)}, nil)
 
 			slots, err := service.ListAvailableByRoomAndDate(context.Background(), " room-1 ", date, tt.role)
 			if err != nil {
@@ -61,7 +69,7 @@ func TestSlotServiceListAvailableAllowsAdminAndUser(t *testing.T) {
 func TestSlotServiceListAvailableRejectsUnknownRole(t *testing.T) {
 	t.Parallel()
 
-	service := coreservices.NewSlotService(&stubSlotRepository{}, fixedClock{now: time.Now().UTC()}, nil)
+	service := coreservices.NewSlotService(&stubRoomRepository{}, &stubSlotRepository{}, fixedClock{now: time.Now().UTC()}, nil)
 
 	slots, err := service.ListAvailableByRoomAndDate(context.Background(), "room-1", time.Now(), domaintypes.Role("guest"))
 	if err == nil {
@@ -77,7 +85,7 @@ func TestSlotServiceListAvailableRejectsUnknownRole(t *testing.T) {
 func TestSlotServiceListAvailableValidatesInput(t *testing.T) {
 	t.Parallel()
 
-	service := coreservices.NewSlotService(&stubSlotRepository{}, fixedClock{now: time.Now().UTC()}, nil)
+	service := coreservices.NewSlotService(&stubRoomRepository{}, &stubSlotRepository{}, fixedClock{now: time.Now().UTC()}, nil)
 
 	slots, err := service.ListAvailableByRoomAndDate(context.Background(), "   ", time.Now(), domaintypes.RoleAdmin)
 	if err == nil {
@@ -101,13 +109,18 @@ func TestSlotServiceListAvailableValidatesInput(t *testing.T) {
 func TestSlotServiceListAvailablePropagatesRepositoryError(t *testing.T) {
 	t.Parallel()
 
+	roomRepo := &stubRoomRepository{
+		getByIDFn: func(_ context.Context, roomID string) (*entities.Room, error) {
+			return &entities.Room{ID: roomID, Name: "Alpha"}, nil
+		},
+	}
 	expectedErr := errors.New("list failed")
 	slotRepo := &stubSlotRepository{
 		listAvailableByRoomAndDateFn: func(_ context.Context, _ string, _ time.Time) ([]*entities.Slot, error) {
 			return nil, expectedErr
 		},
 	}
-	service := coreservices.NewSlotService(slotRepo, fixedClock{now: time.Now().UTC()}, nil)
+	service := coreservices.NewSlotService(roomRepo, slotRepo, fixedClock{now: time.Now().UTC()}, nil)
 
 	slots, err := service.ListAvailableByRoomAndDate(context.Background(), "room-1", time.Now(), domaintypes.RoleAdmin)
 	if !errors.Is(err, expectedErr) {
@@ -118,11 +131,46 @@ func TestSlotServiceListAvailablePropagatesRepositoryError(t *testing.T) {
 	}
 }
 
+func TestSlotServiceListAvailablePropagatesRoomNotFound(t *testing.T) {
+	t.Parallel()
+
+	roomRepo := &stubRoomRepository{
+		getByIDFn: func(_ context.Context, roomID string) (*entities.Room, error) {
+			return nil, domainerrors.RoomNotFound(roomID)
+		},
+	}
+	slotRepo := &stubSlotRepository{
+		listAvailableByRoomAndDateFn: func(_ context.Context, _ string, _ time.Time) ([]*entities.Slot, error) {
+			t.Fatal("slot repository must not be called when room is missing")
+			return nil, nil
+		},
+	}
+	service := coreservices.NewSlotService(roomRepo, slotRepo, fixedClock{now: time.Now().UTC()}, nil)
+
+	slots, err := service.ListAvailableByRoomAndDate(context.Background(), "room-404", time.Now(), domaintypes.RoleAdmin)
+	if err == nil {
+		t.Fatal("expected room not found error")
+	}
+	if slots != nil {
+		t.Fatal("expected nil slots")
+	}
+
+	assertDomainErrorCode(t, err, domainerrors.ErrorCodeRoomNotFound)
+}
+
 func TestSlotServiceListAvailableExcludesPastSlotsForToday(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 3, 24, 14, 45, 0, 0, time.UTC)
 	today := time.Date(2026, 3, 24, 0, 0, 0, 0, time.UTC)
+	roomRepo := &stubRoomRepository{
+		getByIDFn: func(_ context.Context, roomID string) (*entities.Room, error) {
+			if roomID != "room-1" {
+				t.Fatalf("unexpected roomID in room lookup: %q", roomID)
+			}
+			return &entities.Room{ID: roomID, Name: "Alpha"}, nil
+		},
+	}
 	slotRepo := &stubSlotRepository{
 		listAvailableByRoomAndDateFn: func(_ context.Context, roomID string, gotDate time.Time) ([]*entities.Slot, error) {
 			if roomID != "room-1" {
@@ -139,7 +187,7 @@ func TestSlotServiceListAvailableExcludesPastSlotsForToday(t *testing.T) {
 			}, nil
 		},
 	}
-	service := coreservices.NewSlotService(slotRepo, fixedClock{now: now}, nil)
+	service := coreservices.NewSlotService(roomRepo, slotRepo, fixedClock{now: now}, nil)
 
 	slots, err := service.ListAvailableByRoomAndDate(context.Background(), "room-1", now, domaintypes.RoleUser)
 	if err != nil {
