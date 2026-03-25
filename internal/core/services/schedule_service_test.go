@@ -377,14 +377,41 @@ func TestScheduleServiceEnsureSlotsForDateSkipsDatesOutsideHorizon(t *testing.T)
 	t.Parallel()
 
 	now := time.Date(2026, 3, 24, 15, 4, 0, 0, time.UTC)
+	roomRepo := &stubRoomRepository{
+		getByIDFn: func(_ context.Context, roomID string) (*entities.Room, error) {
+			return &entities.Room{ID: roomID, Name: "Alpha"}, nil
+		},
+	}
 	uow := &stubUnitOfWork{}
-	service := coreservices.NewScheduleService(nil, nil, nil, uow, fixedClock{now: now}, 3, nil)
+	service := coreservices.NewScheduleService(roomRepo, nil, nil, uow, fixedClock{now: now}, 3, nil)
 
 	if err := service.EnsureSlotsForDate(context.Background(), "room-1", now.AddDate(0, 0, -1)); err != nil {
 		t.Fatalf("EnsureSlotsForDate returned error for past date: %v", err)
 	}
 	if err := service.EnsureSlotsForDate(context.Background(), "room-1", now.AddDate(0, 0, 3)); err != nil {
 		t.Fatalf("EnsureSlotsForDate returned error for out-of-horizon date: %v", err)
+	}
+	if uow.calls != 0 {
+		t.Fatalf("transaction should not start, got %d calls", uow.calls)
+	}
+}
+
+func TestScheduleServiceEnsureSlotsForDateReturnsRoomNotFoundOutsideHorizon(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 3, 24, 15, 4, 0, 0, time.UTC)
+	expectedErr := domainerrors.RoomNotFound("room-404")
+	roomRepo := &stubRoomRepository{
+		getByIDFn: func(_ context.Context, roomID string) (*entities.Room, error) {
+			return nil, expectedErr
+		},
+	}
+	uow := &stubUnitOfWork{}
+	service := coreservices.NewScheduleService(roomRepo, nil, nil, uow, fixedClock{now: now}, 3, nil)
+
+	err := service.EnsureSlotsForDate(context.Background(), "room-404", now.AddDate(0, 0, 3))
+	if !errors.Is(err, domainerrors.ErrRoomNotFound) {
+		t.Fatalf("expected room lookup error, got %v", err)
 	}
 	if uow.calls != 0 {
 		t.Fatalf("transaction should not start, got %d calls", uow.calls)

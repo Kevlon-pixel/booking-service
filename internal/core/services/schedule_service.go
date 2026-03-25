@@ -124,6 +124,10 @@ func (s *ScheduleService) EnsureSlotsForDate(ctx context.Context, roomID string,
 		return domainerrors.InvalidRequest("date is required")
 	}
 
+	if _, err := s.rooms.GetByID(ctx, roomID); err != nil {
+		return err
+	}
+
 	today := s.todayUTC()
 	horizonEnd := today.AddDate(0, 0, s.horizonDays)
 	if targetDate.Before(today) || !targetDate.Before(horizonEnd) {
@@ -131,10 +135,6 @@ func (s *ScheduleService) EnsureSlotsForDate(ctx context.Context, roomID string,
 	}
 
 	return s.uow.WithinTransaction(ctx, func(txCtx context.Context, repos transactions.RepositoryRegistry) error {
-		if _, err := repos.Rooms().GetByID(txCtx, roomID); err != nil {
-			return err
-		}
-
 		schedule, err := repos.Schedules().GetByRoomID(txCtx, roomID)
 		if err != nil {
 			return err
