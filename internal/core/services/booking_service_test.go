@@ -500,17 +500,20 @@ func TestBookingServiceCancelIsIdempotent(t *testing.T) {
 	t.Parallel()
 
 	cancelledAt := time.Date(2026, 3, 24, 11, 0, 0, 0, time.UTC)
+	link := "https://conference.local/bookings/booking-1"
 	bookingRepo := &stubBookingRepository{
 		getByIDFn: func(_ context.Context, bookingID string) (*entities.Booking, error) {
 			return &entities.Booking{
-				ID:          bookingID,
-				UserID:      "user-1",
-				Status:      domaintypes.BookingStatusCancelled,
-				CancelledAt: &cancelledAt,
+				ID:             bookingID,
+				UserID:         "user-1",
+				Status:         domaintypes.BookingStatusCancelled,
+				ConferenceLink: &link,
+				CancelledAt:    &cancelledAt,
 			}, nil
 		},
 	}
-	service := coreservices.NewBookingService(bookingRepo, &stubSlotRepository{}, nil, fixedClock{now: time.Now().UTC()}, nil)
+	conferenceClient := &stubConferenceClient{}
+	service := coreservices.NewBookingService(bookingRepo, &stubSlotRepository{}, conferenceClient, fixedClock{now: time.Now().UTC()}, nil)
 
 	booking, err := service.Cancel(context.Background(), "booking-1", "user-1", domaintypes.RoleUser)
 	if err != nil {
@@ -521,6 +524,9 @@ func TestBookingServiceCancelIsIdempotent(t *testing.T) {
 	}
 	if bookingRepo.cancelCalls != 0 {
 		t.Fatalf("Cancel should not hit repository update, got %d calls", bookingRepo.cancelCalls)
+	}
+	if conferenceClient.deleteCalls != 1 {
+		t.Fatalf("expected conference link cleanup retry, got %d delete calls", conferenceClient.deleteCalls)
 	}
 }
 
@@ -577,24 +583,28 @@ func TestBookingServiceCancelUpdatesActiveBooking(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 3, 24, 12, 0, 0, 0, time.UTC)
+	link := "https://conference.local/bookings/booking-1"
 	bookingRepo := &stubBookingRepository{
 		getByIDFn: func(_ context.Context, bookingID string) (*entities.Booking, error) {
 			return &entities.Booking{
-				ID:     bookingID,
-				UserID: "user-1",
-				Status: domaintypes.BookingStatusActive,
+				ID:             bookingID,
+				UserID:         "user-1",
+				Status:         domaintypes.BookingStatusActive,
+				ConferenceLink: &link,
 			}, nil
 		},
 		cancelFn: func(_ context.Context, bookingID string, cancelledAt *time.Time) (*entities.Booking, error) {
 			return &entities.Booking{
-				ID:          bookingID,
-				UserID:      "user-1",
-				Status:      domaintypes.BookingStatusCancelled,
-				CancelledAt: cancelledAt,
+				ID:             bookingID,
+				UserID:         "user-1",
+				Status:         domaintypes.BookingStatusCancelled,
+				ConferenceLink: &link,
+				CancelledAt:    cancelledAt,
 			}, nil
 		},
 	}
-	service := coreservices.NewBookingService(bookingRepo, &stubSlotRepository{}, nil, fixedClock{now: now}, nil)
+	conferenceClient := &stubConferenceClient{}
+	service := coreservices.NewBookingService(bookingRepo, &stubSlotRepository{}, conferenceClient, fixedClock{now: now}, nil)
 
 	booking, err := service.Cancel(context.Background(), "booking-1", "user-1", domaintypes.RoleUser)
 	if err != nil {
@@ -608,6 +618,12 @@ func TestBookingServiceCancelUpdatesActiveBooking(t *testing.T) {
 	}
 	if booking == nil || booking.Status != domaintypes.BookingStatusCancelled {
 		t.Fatalf("unexpected booking returned: %#v", booking)
+	}
+	if conferenceClient.deleteCalls != 1 {
+		t.Fatalf("expected conference link cleanup, got %d delete calls", conferenceClient.deleteCalls)
+	}
+	if conferenceClient.lastDeleteBooking != "booking-1" {
+		t.Fatalf("unexpected booking id for conference cleanup: %q", conferenceClient.lastDeleteBooking)
 	}
 }
 
@@ -639,5 +655,49 @@ func TestBookingServiceCancelPropagatesRepositoryError(t *testing.T) {
 	}
 	if bookingRepo.cancelCalls != 1 {
 		t.Fatalf("unexpected repository Cancel call count: got %d want 1", bookingRepo.cancelCalls)
+	}
+}
+
+func TestBookingServiceCancelIgnoresConferenceCleanupError(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 3, 24, 12, 0, 0, 0, time.UTC)
+	link := "https://conference.local/bookings/booking-1"
+	expectedErr := errors.New("conference delete failed")
+	bookingRepo := &stubBookingRepository{
+		getByIDFn: func(_ context.Context, bookingID string) (*entities.Booking, error) {
+			return &entities.Booking{
+				ID:             bookingID,
+				UserID:         "user-1",
+				Status:         domaintypes.BookingStatusActive,
+				ConferenceLink: &link,
+			}, nil
+		},
+		cancelFn: func(_ context.Context, bookingID string, cancelledAt *time.Time) (*entities.Booking, error) {
+			return &entities.Booking{
+				ID:             bookingID,
+				UserID:         "user-1",
+				Status:         domaintypes.BookingStatusCancelled,
+				ConferenceLink: &link,
+				CancelledAt:    cancelledAt,
+			}, nil
+		},
+	}
+	conferenceClient := &stubConferenceClient{
+		deleteFn: func(_ context.Context, _ string) error {
+			return expectedErr
+		},
+	}
+	service := coreservices.NewBookingService(bookingRepo, &stubSlotRepository{}, conferenceClient, fixedClock{now: now}, nil)
+
+	booking, err := service.Cancel(context.Background(), "booking-1", "user-1", domaintypes.RoleUser)
+	if err != nil {
+		t.Fatalf("Cancel returned error: %v", err)
+	}
+	if booking == nil || booking.Status != domaintypes.BookingStatusCancelled {
+		t.Fatalf("unexpected booking returned: %#v", booking)
+	}
+	if conferenceClient.deleteCalls != 1 {
+		t.Fatalf("expected conference cleanup attempt, got %d delete calls", conferenceClient.deleteCalls)
 	}
 }

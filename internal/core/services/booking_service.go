@@ -165,6 +165,7 @@ func (s *BookingService) Cancel(ctx context.Context, bookingID, actorUserID stri
 	}
 
 	if booking.IsCancelled() {
+		s.cleanupConferenceLink(ctx, booking)
 		return booking, nil
 	}
 
@@ -175,7 +176,23 @@ func (s *BookingService) Cancel(ctx context.Context, bookingID, actorUserID stri
 		return nil, err
 	}
 
+	s.cleanupConferenceLink(ctx, updatedBooking)
+
 	return updatedBooking, nil
+}
+
+func (s *BookingService) cleanupConferenceLink(ctx context.Context, booking *entities.Booking) {
+	if booking == nil || booking.ConferenceLink == nil {
+		return
+	}
+	if s.conferenceClient == nil {
+		s.logger.Warn("conference client is not configured for cleanup", zap.String("booking_id", booking.ID))
+		return
+	}
+
+	if err := s.conferenceClient.DeleteConferenceLink(ctx, booking.ID); err != nil {
+		s.logger.Error("failed to delete conference link on booking cancellation", zap.Error(err), zap.String("booking_id", booking.ID))
+	}
 }
 
 func normalizePagination(page, pageSize int) (int, int, error) {
