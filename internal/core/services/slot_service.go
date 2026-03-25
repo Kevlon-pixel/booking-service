@@ -17,10 +17,19 @@ import (
 type SlotService struct {
 	slots           repoports.SlotRepository
 	scheduleService serviceports.ScheduleService
+	clock           domaintypes.Clock
 	logger          *zap.Logger
 }
 
-func NewSlotService(slots repoports.SlotRepository, scheduleService serviceports.ScheduleService, logger *zap.Logger) *SlotService {
+func NewSlotService(
+	slots repoports.SlotRepository,
+	scheduleService serviceports.ScheduleService,
+	clock domaintypes.Clock,
+	logger *zap.Logger,
+) *SlotService {
+	if clock == nil {
+		clock = domaintypes.SystemClock{}
+	}
 	if logger == nil {
 		logger = zap.NewNop()
 	}
@@ -28,6 +37,7 @@ func NewSlotService(slots repoports.SlotRepository, scheduleService serviceports
 	return &SlotService{
 		slots:           slots,
 		scheduleService: scheduleService,
+		clock:           clock,
 		logger:          logger,
 	}
 }
@@ -58,7 +68,27 @@ func (s *SlotService) ListAvailableByRoomAndDate(ctx context.Context, roomID str
 		return nil, err
 	}
 
-	return slots, nil
+	return s.excludePastSlots(date, slots), nil
+}
+
+func (s *SlotService) excludePastSlots(date time.Time, slots []*entities.Slot) []*entities.Slot {
+	if len(slots) == 0 {
+		return slots
+	}
+
+	now := s.clock.Now().UTC()
+	if !normalizeDate(date).Equal(normalizeDate(now)) {
+		return slots
+	}
+
+	filtered := make([]*entities.Slot, 0, len(slots))
+	for _, slot := range slots {
+		if slot == nil || !slot.StartAt.Before(now) {
+			filtered = append(filtered, slot)
+		}
+	}
+
+	return filtered
 }
 
 var _ serviceports.SlotService = (*SlotService)(nil)

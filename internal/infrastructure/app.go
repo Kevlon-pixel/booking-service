@@ -49,7 +49,7 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 		cfg.Slots.HorizonDays,
 		logger,
 	)
-	slotService := coreservices.NewSlotService(repositories.Slots(), scheduleService, logger)
+	slotService := coreservices.NewSlotService(repositories.Slots(), scheduleService, domaintypes.SystemClock{}, logger)
 	conferenceClient := adapterconference.NewMockClient(cfg.Conference.MockMode, logger)
 	bookingService := coreservices.NewBookingService(repositories.Bookings(), repositories.Slots(), conferenceClient, domaintypes.SystemClock{}, logger)
 
