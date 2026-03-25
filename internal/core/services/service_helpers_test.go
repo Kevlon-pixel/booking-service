@@ -190,11 +190,7 @@ func (r *stubBookingRepository) ListUserFuture(ctx context.Context, userID strin
 }
 
 type stubScheduleService struct {
-	createFn    func(ctx context.Context, input serviceports.CreateScheduleInput, actorRole domaintypes.Role) (*entities.Schedule, error)
-	ensureFn    func(ctx context.Context, roomID string, date time.Time) error
-	ensureCalls int
-	lastRoomID  string
-	lastDate    time.Time
+	createFn func(ctx context.Context, input serviceports.CreateScheduleInput, actorRole domaintypes.Role) (*entities.Schedule, error)
 }
 
 func (s *stubScheduleService) Create(ctx context.Context, input serviceports.CreateScheduleInput, actorRole domaintypes.Role) (*entities.Schedule, error) {
@@ -205,7 +201,23 @@ func (s *stubScheduleService) Create(ctx context.Context, input serviceports.Cre
 	return nil, nil
 }
 
-func (s *stubScheduleService) EnsureSlotsForDate(ctx context.Context, roomID string, date time.Time) error {
+type stubSlotMaterializationService struct {
+	buildSlotsForHorizonFn func(schedule *entities.Schedule) []*entities.Slot
+	ensureFn               func(ctx context.Context, roomID string, date time.Time) error
+	ensureCalls            int
+	lastRoomID             string
+	lastDate               time.Time
+}
+
+func (s *stubSlotMaterializationService) BuildSlotsForHorizon(schedule *entities.Schedule) []*entities.Slot {
+	if s.buildSlotsForHorizonFn != nil {
+		return s.buildSlotsForHorizonFn(schedule)
+	}
+
+	return nil
+}
+
+func (s *stubSlotMaterializationService) EnsureSlotsForDate(ctx context.Context, roomID string, date time.Time) error {
 	s.ensureCalls++
 	s.lastRoomID = roomID
 	s.lastDate = date
@@ -316,5 +328,6 @@ func cloneSlots(slots []*entities.Slot) []*entities.Slot {
 }
 
 var _ serviceports.ScheduleService = (*stubScheduleService)(nil)
+var _ serviceports.SlotMaterializationService = (*stubSlotMaterializationService)(nil)
 var _ externalports.ConferenceClient = (*stubConferenceClient)(nil)
 var _ repoports.BookingRepository = (*stubBookingRepository)(nil)

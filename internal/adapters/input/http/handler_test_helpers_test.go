@@ -74,7 +74,6 @@ func (s *stubRoomService) Create(ctx context.Context, input serviceports.CreateR
 
 type stubScheduleService struct {
 	createFn func(ctx context.Context, input serviceports.CreateScheduleInput, actorRole domaintypes.Role) (*entities.Schedule, error)
-	ensureFn func(ctx context.Context, roomID string, date time.Time) error
 }
 
 func (s *stubScheduleService) Create(ctx context.Context, input serviceports.CreateScheduleInput, actorRole domaintypes.Role) (*entities.Schedule, error) {
@@ -82,13 +81,6 @@ func (s *stubScheduleService) Create(ctx context.Context, input serviceports.Cre
 		return s.createFn(ctx, input, actorRole)
 	}
 	return nil, nil
-}
-
-func (s *stubScheduleService) EnsureSlotsForDate(ctx context.Context, roomID string, date time.Time) error {
-	if s.ensureFn != nil {
-		return s.ensureFn(ctx, roomID, date)
-	}
-	return nil
 }
 
 type stubSlotService struct {

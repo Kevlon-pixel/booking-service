@@ -17,7 +17,7 @@ func TestScheduleServiceCreateRejectsNonAdmin(t *testing.T) {
 	t.Parallel()
 
 	uow := &stubUnitOfWork{}
-	service := coreservices.NewScheduleService(nil, nil, nil, uow, fixedClock{now: time.Now().UTC()}, 7, nil)
+	service := coreservices.NewScheduleService(uow, &stubSlotMaterializationService{}, fixedClock{now: time.Now().UTC()}, nil)
 
 	schedule, err := service.Create(context.Background(), serviceports.CreateScheduleInput{
 		RoomID:     "room-1",
@@ -55,7 +55,7 @@ func TestScheduleServiceCreateValidatesDaysOfWeek(t *testing.T) {
 			t.Parallel()
 
 			uow := &stubUnitOfWork{}
-			service := coreservices.NewScheduleService(nil, nil, nil, uow, fixedClock{now: time.Now().UTC()}, 7, nil)
+			service := coreservices.NewScheduleService(uow, &stubSlotMaterializationService{}, fixedClock{now: time.Now().UTC()}, nil)
 
 			schedule, err := service.Create(context.Background(), serviceports.CreateScheduleInput{
 				RoomID:     "room-1",
@@ -99,7 +99,7 @@ func TestScheduleServiceCreateValidatesTimeRange(t *testing.T) {
 			t.Parallel()
 
 			uow := &stubUnitOfWork{}
-			service := coreservices.NewScheduleService(nil, nil, nil, uow, fixedClock{now: time.Now().UTC()}, 7, nil)
+			service := coreservices.NewScheduleService(uow, &stubSlotMaterializationService{}, fixedClock{now: time.Now().UTC()}, nil)
 
 			schedule, err := service.Create(context.Background(), serviceports.CreateScheduleInput{
 				RoomID:     "room-1",
@@ -136,7 +136,8 @@ func TestScheduleServiceCreateReturnsRoomNotFound(t *testing.T) {
 		slots:     &stubSlotRepository{},
 	}
 	uow := &stubUnitOfWork{registry: registry}
-	service := coreservices.NewScheduleService(roomRepo, registry.schedules, registry.slots, uow, fixedClock{now: time.Now().UTC()}, 7, nil)
+	slotMaterializer := coreservices.NewSlotMaterializationService(roomRepo, registry.schedules, registry.slots, uow, fixedClock{now: time.Now().UTC()}, 7, nil)
+	service := coreservices.NewScheduleService(uow, slotMaterializer, fixedClock{now: time.Now().UTC()}, nil)
 
 	schedule, err := service.Create(context.Background(), serviceports.CreateScheduleInput{
 		RoomID:     "room-404",
@@ -178,7 +179,8 @@ func TestScheduleServiceCreateReturnsScheduleExists(t *testing.T) {
 			slots:     slotRepo,
 		},
 	}
-	service := coreservices.NewScheduleService(roomRepo, scheduleRepo, slotRepo, uow, fixedClock{now: time.Now().UTC()}, 7, nil)
+	slotMaterializer := coreservices.NewSlotMaterializationService(roomRepo, scheduleRepo, slotRepo, uow, fixedClock{now: time.Now().UTC()}, 7, nil)
+	service := coreservices.NewScheduleService(uow, slotMaterializer, fixedClock{now: time.Now().UTC()}, nil)
 
 	schedule, err := service.Create(context.Background(), serviceports.CreateScheduleInput{
 		RoomID:     "room-1",
@@ -224,7 +226,8 @@ func TestScheduleServiceCreateGeneratesSlotsForHorizon(t *testing.T) {
 			slots:     slotRepo,
 		},
 	}
-	service := coreservices.NewScheduleService(roomRepo, scheduleRepo, slotRepo, uow, fixedClock{now: now}, 2, nil)
+	slotMaterializer := coreservices.NewSlotMaterializationService(roomRepo, scheduleRepo, slotRepo, uow, fixedClock{now: now}, 2, nil)
+	service := coreservices.NewScheduleService(uow, slotMaterializer, fixedClock{now: now}, nil)
 
 	schedule, err := service.Create(context.Background(), serviceports.CreateScheduleInput{
 		RoomID:     "room-1",
@@ -295,7 +298,8 @@ func TestScheduleServiceCreatePropagatesSlotCreationError(t *testing.T) {
 			slots:     slotRepo,
 		},
 	}
-	service := coreservices.NewScheduleService(roomRepo, scheduleRepo, slotRepo, uow, fixedClock{now: time.Now().UTC()}, 2, nil)
+	slotMaterializer := coreservices.NewSlotMaterializationService(roomRepo, scheduleRepo, slotRepo, uow, fixedClock{now: time.Now().UTC()}, 2, nil)
+	service := coreservices.NewScheduleService(uow, slotMaterializer, fixedClock{now: time.Now().UTC()}, nil)
 
 	schedule, err := service.Create(context.Background(), serviceports.CreateScheduleInput{
 		RoomID:     "room-1",
@@ -336,7 +340,8 @@ func TestScheduleServiceCreatePropagatesScheduleCreateError(t *testing.T) {
 			slots:     slotRepo,
 		},
 	}
-	service := coreservices.NewScheduleService(roomRepo, scheduleRepo, slotRepo, uow, fixedClock{now: time.Now().UTC()}, 2, nil)
+	slotMaterializer := coreservices.NewSlotMaterializationService(roomRepo, scheduleRepo, slotRepo, uow, fixedClock{now: time.Now().UTC()}, 2, nil)
+	service := coreservices.NewScheduleService(uow, slotMaterializer, fixedClock{now: time.Now().UTC()}, nil)
 
 	schedule, err := service.Create(context.Background(), serviceports.CreateScheduleInput{
 		RoomID:     "room-1",
@@ -355,10 +360,10 @@ func TestScheduleServiceCreatePropagatesScheduleCreateError(t *testing.T) {
 	}
 }
 
-func TestScheduleServiceEnsureSlotsForDateRejectsInvalidInput(t *testing.T) {
+func TestSlotMaterializationServiceEnsureSlotsForDateRejectsInvalidInput(t *testing.T) {
 	t.Parallel()
 
-	service := coreservices.NewScheduleService(nil, nil, nil, &stubUnitOfWork{}, fixedClock{now: time.Now().UTC()}, 7, nil)
+	service := coreservices.NewSlotMaterializationService(nil, nil, nil, &stubUnitOfWork{}, fixedClock{now: time.Now().UTC()}, 7, nil)
 
 	err := service.EnsureSlotsForDate(context.Background(), "   ", time.Now())
 	if err == nil {
@@ -373,7 +378,7 @@ func TestScheduleServiceEnsureSlotsForDateRejectsInvalidInput(t *testing.T) {
 	assertDomainErrorCode(t, err, domainerrors.ErrorCodeInvalidRequest)
 }
 
-func TestScheduleServiceEnsureSlotsForDateSkipsDatesOutsideHorizon(t *testing.T) {
+func TestSlotMaterializationServiceEnsureSlotsForDateSkipsDatesOutsideHorizon(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 3, 24, 15, 4, 0, 0, time.UTC)
@@ -383,7 +388,7 @@ func TestScheduleServiceEnsureSlotsForDateSkipsDatesOutsideHorizon(t *testing.T)
 		},
 	}
 	uow := &stubUnitOfWork{}
-	service := coreservices.NewScheduleService(roomRepo, nil, nil, uow, fixedClock{now: now}, 3, nil)
+	service := coreservices.NewSlotMaterializationService(roomRepo, nil, nil, uow, fixedClock{now: now}, 3, nil)
 
 	if err := service.EnsureSlotsForDate(context.Background(), "room-1", now.AddDate(0, 0, -1)); err != nil {
 		t.Fatalf("EnsureSlotsForDate returned error for past date: %v", err)
@@ -396,7 +401,7 @@ func TestScheduleServiceEnsureSlotsForDateSkipsDatesOutsideHorizon(t *testing.T)
 	}
 }
 
-func TestScheduleServiceEnsureSlotsForDateReturnsRoomNotFoundOutsideHorizon(t *testing.T) {
+func TestSlotMaterializationServiceEnsureSlotsForDateReturnsRoomNotFoundOutsideHorizon(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 3, 24, 15, 4, 0, 0, time.UTC)
@@ -407,7 +412,7 @@ func TestScheduleServiceEnsureSlotsForDateReturnsRoomNotFoundOutsideHorizon(t *t
 		},
 	}
 	uow := &stubUnitOfWork{}
-	service := coreservices.NewScheduleService(roomRepo, nil, nil, uow, fixedClock{now: now}, 3, nil)
+	service := coreservices.NewSlotMaterializationService(roomRepo, nil, nil, uow, fixedClock{now: now}, 3, nil)
 
 	err := service.EnsureSlotsForDate(context.Background(), "room-404", now.AddDate(0, 0, 3))
 	if !errors.Is(err, domainerrors.ErrRoomNotFound) {
@@ -418,7 +423,7 @@ func TestScheduleServiceEnsureSlotsForDateReturnsRoomNotFoundOutsideHorizon(t *t
 	}
 }
 
-func TestScheduleServiceEnsureSlotsForDateReturnsNilWhenScheduleMissing(t *testing.T) {
+func TestSlotMaterializationServiceEnsureSlotsForDateReturnsNilWhenScheduleMissing(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 3, 24, 15, 4, 0, 0, time.UTC)
@@ -440,7 +445,7 @@ func TestScheduleServiceEnsureSlotsForDateReturnsNilWhenScheduleMissing(t *testi
 			slots:     slotRepo,
 		},
 	}
-	service := coreservices.NewScheduleService(roomRepo, scheduleRepo, slotRepo, uow, fixedClock{now: now}, 3, nil)
+	service := coreservices.NewSlotMaterializationService(roomRepo, scheduleRepo, slotRepo, uow, fixedClock{now: now}, 3, nil)
 
 	err := service.EnsureSlotsForDate(context.Background(), "room-1", now)
 	if err != nil {
@@ -454,7 +459,7 @@ func TestScheduleServiceEnsureSlotsForDateReturnsNilWhenScheduleMissing(t *testi
 	}
 }
 
-func TestScheduleServiceEnsureSlotsForDateGeneratesSlots(t *testing.T) {
+func TestSlotMaterializationServiceEnsureSlotsForDateGeneratesSlots(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 3, 24, 15, 4, 0, 0, time.UTC)
@@ -484,7 +489,7 @@ func TestScheduleServiceEnsureSlotsForDateGeneratesSlots(t *testing.T) {
 			slots:     slotRepo,
 		},
 	}
-	service := coreservices.NewScheduleService(roomRepo, scheduleRepo, slotRepo, uow, fixedClock{now: now}, 3, nil)
+	service := coreservices.NewSlotMaterializationService(roomRepo, scheduleRepo, slotRepo, uow, fixedClock{now: now}, 3, nil)
 
 	err := service.EnsureSlotsForDate(context.Background(), "room-1", targetDate)
 	if err != nil {
@@ -505,7 +510,7 @@ func TestScheduleServiceEnsureSlotsForDateGeneratesSlots(t *testing.T) {
 	expectSlotTime(t, slots[1], "room-1", "schedule-1", time.Date(2026, 3, 25, 13, 30, 0, 0, time.UTC), time.Date(2026, 3, 25, 14, 0, 0, 0, time.UTC), now)
 }
 
-func TestScheduleServiceEnsureSlotsForDatePropagatesRoomLookupError(t *testing.T) {
+func TestSlotMaterializationServiceEnsureSlotsForDatePropagatesRoomLookupError(t *testing.T) {
 	t.Parallel()
 
 	expectedErr := domainerrors.RoomNotFound("room-404")
@@ -521,7 +526,7 @@ func TestScheduleServiceEnsureSlotsForDatePropagatesRoomLookupError(t *testing.T
 			slots:     &stubSlotRepository{},
 		},
 	}
-	service := coreservices.NewScheduleService(roomRepo, nil, nil, uow, fixedClock{now: time.Date(2026, 3, 24, 15, 4, 0, 0, time.UTC)}, 3, nil)
+	service := coreservices.NewSlotMaterializationService(roomRepo, nil, nil, uow, fixedClock{now: time.Date(2026, 3, 24, 15, 4, 0, 0, time.UTC)}, 3, nil)
 
 	err := service.EnsureSlotsForDate(context.Background(), "room-404", time.Date(2026, 3, 24, 0, 0, 0, 0, time.UTC))
 	if !errors.Is(err, domainerrors.ErrRoomNotFound) {
@@ -529,7 +534,7 @@ func TestScheduleServiceEnsureSlotsForDatePropagatesRoomLookupError(t *testing.T
 	}
 }
 
-func TestScheduleServiceEnsureSlotsForDatePropagatesScheduleLookupError(t *testing.T) {
+func TestSlotMaterializationServiceEnsureSlotsForDatePropagatesScheduleLookupError(t *testing.T) {
 	t.Parallel()
 
 	expectedErr := errors.New("schedule lookup failed")
@@ -551,7 +556,7 @@ func TestScheduleServiceEnsureSlotsForDatePropagatesScheduleLookupError(t *testi
 			slots:     &stubSlotRepository{},
 		},
 	}
-	service := coreservices.NewScheduleService(roomRepo, scheduleRepo, nil, uow, fixedClock{now: now}, 3, nil)
+	service := coreservices.NewSlotMaterializationService(roomRepo, scheduleRepo, nil, uow, fixedClock{now: now}, 3, nil)
 
 	err := service.EnsureSlotsForDate(context.Background(), "room-1", now)
 	if !errors.Is(err, expectedErr) {
@@ -559,7 +564,7 @@ func TestScheduleServiceEnsureSlotsForDatePropagatesScheduleLookupError(t *testi
 	}
 }
 
-func TestScheduleServiceEnsureSlotsForDatePropagatesSlotCreateError(t *testing.T) {
+func TestSlotMaterializationServiceEnsureSlotsForDatePropagatesSlotCreateError(t *testing.T) {
 	t.Parallel()
 
 	expectedErr := errors.New("slot create failed")
@@ -593,7 +598,7 @@ func TestScheduleServiceEnsureSlotsForDatePropagatesSlotCreateError(t *testing.T
 			slots:     slotRepo,
 		},
 	}
-	service := coreservices.NewScheduleService(roomRepo, scheduleRepo, slotRepo, uow, fixedClock{now: now}, 3, nil)
+	service := coreservices.NewSlotMaterializationService(roomRepo, scheduleRepo, slotRepo, uow, fixedClock{now: now}, 3, nil)
 
 	err := service.EnsureSlotsForDate(context.Background(), "room-1", now.AddDate(0, 0, 1))
 	if !errors.Is(err, expectedErr) {

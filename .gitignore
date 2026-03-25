@@ -26,6 +26,7 @@ vendor/
 .gocache/
 .gomodcache/
 .golangci-cache/
+.cache/
 
 .DS_Store
 

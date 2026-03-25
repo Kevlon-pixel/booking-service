@@ -40,7 +40,7 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 	authService := coreservices.NewAuthService(repositories.Users(), cfg.Auth.JWTSecret, domaintypes.SystemClock{}, logger)
 	roomService := coreservices.NewRoomService(repositories.Rooms(), domaintypes.SystemClock{}, logger)
 	uow := postgres.NewUnitOfWork(dbPool, logger)
-	scheduleService := coreservices.NewScheduleService(
+	slotMaterializationService := coreservices.NewSlotMaterializationService(
 		repositories.Rooms(),
 		repositories.Schedules(),
 		repositories.Slots(),
@@ -49,7 +49,13 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 		cfg.Slots.HorizonDays,
 		logger,
 	)
-	slotService := coreservices.NewSlotService(repositories.Slots(), scheduleService, domaintypes.SystemClock{}, logger)
+	scheduleService := coreservices.NewScheduleService(
+		uow,
+		slotMaterializationService,
+		domaintypes.SystemClock{},
+		logger,
+	)
+	slotService := coreservices.NewSlotService(repositories.Slots(), slotMaterializationService, domaintypes.SystemClock{}, logger)
 	conferenceClient := adapterconference.NewMockClient(cfg.Conference.MockMode, logger)
 	bookingService := coreservices.NewBookingService(repositories.Bookings(), repositories.Slots(), conferenceClient, domaintypes.SystemClock{}, logger)
 
