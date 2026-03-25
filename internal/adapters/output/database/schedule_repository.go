@@ -6,17 +6,14 @@ import (
 
 	"test-backend-1-kevlon-pixel/internal/core/domain/entities"
 	coreports "test-backend-1-kevlon-pixel/internal/core/ports/repositories"
-
-	"go.uber.org/zap"
 )
 
 type ScheduleRepository struct {
-	db     DB
-	logger *zap.Logger
+	db DB
 }
 
-func NewScheduleRepository(db DB, logger *zap.Logger) *ScheduleRepository {
-	return &ScheduleRepository{db: db, logger: logger}
+func NewScheduleRepository(db DB) *ScheduleRepository {
+	return &ScheduleRepository{db: db}
 }
 
 func (r *ScheduleRepository) Create(ctx context.Context, schedule *entities.Schedule) error {

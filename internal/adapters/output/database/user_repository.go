@@ -7,17 +7,14 @@ import (
 	domainerrors "test-backend-1-kevlon-pixel/internal/core/domain/errors"
 	domaintypes "test-backend-1-kevlon-pixel/internal/core/domain/types"
 	coreports "test-backend-1-kevlon-pixel/internal/core/ports/repositories"
-
-	"go.uber.org/zap"
 )
 
 type UserRepository struct {
-	db     DB
-	logger *zap.Logger
+	db DB
 }
 
-func NewUserRepository(db DB, logger *zap.Logger) *UserRepository {
-	return &UserRepository{db: db, logger: logger}
+func NewUserRepository(db DB) *UserRepository {
+	return &UserRepository{db: db}
 }
 
 func (r *UserRepository) Create(ctx context.Context, user *entities.User) error {

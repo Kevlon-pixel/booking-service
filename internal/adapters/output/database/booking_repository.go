@@ -8,17 +8,14 @@ import (
 	domainerrors "test-backend-1-kevlon-pixel/internal/core/domain/errors"
 	domaintypes "test-backend-1-kevlon-pixel/internal/core/domain/types"
 	coreports "test-backend-1-kevlon-pixel/internal/core/ports/repositories"
-
-	"go.uber.org/zap"
 )
 
 type BookingRepository struct {
-	db     DB
-	logger *zap.Logger
+	db DB
 }
 
-func NewBookingRepository(db DB, logger *zap.Logger) *BookingRepository {
-	return &BookingRepository{db: db, logger: logger}
+func NewBookingRepository(db DB) *BookingRepository {
+	return &BookingRepository{db: db}
 }
 
 func (r *BookingRepository) Create(ctx context.Context, booking *entities.Booking) error {

@@ -3,8 +3,6 @@ package database
 import (
 	coreports "test-backend-1-kevlon-pixel/internal/core/ports/repositories"
 	"test-backend-1-kevlon-pixel/internal/core/ports/transactions"
-
-	"go.uber.org/zap"
 )
 
 type RepositoryRegistry struct {
@@ -15,13 +13,13 @@ type RepositoryRegistry struct {
 	bookings  coreports.BookingRepository
 }
 
-func NewRepositoryRegistry(db DB, logger *zap.Logger) *RepositoryRegistry {
+func NewRepositoryRegistry(db DB) *RepositoryRegistry {
 	return &RepositoryRegistry{
-		users:     NewUserRepository(db, logger),
-		rooms:     NewRoomRepository(db, logger),
-		schedules: NewScheduleRepository(db, logger),
-		slots:     NewSlotRepository(db, logger),
-		bookings:  NewBookingRepository(db, logger),
+		users:     NewUserRepository(db),
+		rooms:     NewRoomRepository(db),
+		schedules: NewScheduleRepository(db),
+		slots:     NewSlotRepository(db),
+		bookings:  NewBookingRepository(db),
 	}
 }
 

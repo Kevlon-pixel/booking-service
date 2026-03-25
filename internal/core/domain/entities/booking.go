@@ -26,10 +26,6 @@ func NewBooking(id, slotID, userID string, status domaintypes.BookingStatus, cre
 	}
 }
 
-func (b *Booking) IsActive() bool {
-	return b != nil && b.Status == domaintypes.BookingStatusActive
-}
-
 func (b *Booking) IsCancelled() bool {
 	return b != nil && b.Status == domaintypes.BookingStatusCancelled
 }

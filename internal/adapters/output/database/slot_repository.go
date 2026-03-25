@@ -7,17 +7,14 @@ import (
 	"test-backend-1-kevlon-pixel/internal/core/domain/entities"
 	domainerrors "test-backend-1-kevlon-pixel/internal/core/domain/errors"
 	coreports "test-backend-1-kevlon-pixel/internal/core/ports/repositories"
-
-	"go.uber.org/zap"
 )
 
 type SlotRepository struct {
-	db     DB
-	logger *zap.Logger
+	db DB
 }
 
-func NewSlotRepository(db DB, logger *zap.Logger) *SlotRepository {
-	return &SlotRepository{db: db, logger: logger}
+func NewSlotRepository(db DB) *SlotRepository {
+	return &SlotRepository{db: db}
 }
 
 func (r *SlotRepository) CreateBatch(ctx context.Context, slots []*entities.Slot) error {

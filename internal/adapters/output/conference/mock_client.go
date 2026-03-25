@@ -6,8 +6,6 @@ import (
 	"sync"
 
 	externalports "test-backend-1-kevlon-pixel/internal/core/ports/external"
-
-	"go.uber.org/zap"
 )
 
 const (
@@ -20,14 +18,9 @@ type MockClient struct {
 	mode  string
 	store map[string]string
 	mu    sync.Mutex
-	log   *zap.Logger
 }
 
-func NewMockClient(mode string, logger *zap.Logger) *MockClient {
-	if logger == nil {
-		logger = zap.NewNop()
-	}
-
+func NewMockClient(mode string) *MockClient {
 	switch mode {
 	case MockModeCreateFail, MockModeDeleteFail:
 	default:
@@ -37,7 +30,6 @@ func NewMockClient(mode string, logger *zap.Logger) *MockClient {
 	return &MockClient{
 		mode:  mode,
 		store: make(map[string]string),
-		log:   logger,
 	}
 }
 

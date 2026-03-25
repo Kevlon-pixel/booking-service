@@ -20,7 +20,6 @@ import (
 )
 
 type App struct {
-	cfg                   *config.Config
 	logger                *zap.Logger
 	httpServer            *http.Server
 	dbPool                *pgxpool.Pool
@@ -39,18 +38,13 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 		return nil, fmt.Errorf("connect database: %w", err)
 	}
 
-	repositories := adapterdb.NewRepositoryRegistry(dbPool, logger)
+	repositories := adapterdb.NewRepositoryRegistry(dbPool)
 	authService := coreservices.NewAuthService(repositories.Users(), cfg.Auth.JWTSecret, domaintypes.SystemClock{}, logger)
 	roomService := coreservices.NewRoomService(repositories.Rooms(), domaintypes.SystemClock{}, logger)
 	uow := postgres.NewUnitOfWork(dbPool, logger)
 	slotMaterializationService := coreservices.NewSlotMaterializationService(
-		repositories.Rooms(),
-		repositories.Schedules(),
-		repositories.Slots(),
-		uow,
 		domaintypes.SystemClock{},
 		cfg.Slots.HorizonDays,
-		logger,
 	)
 	scheduleService := coreservices.NewScheduleService(
 		uow,
@@ -66,7 +60,7 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 		cfg.Slots.HorizonDays,
 		logger,
 	)
-	conferenceClient := adapterconference.NewMockClient(cfg.Conference.MockMode, logger)
+	conferenceClient := adapterconference.NewMockClient(cfg.Conference.MockMode)
 	bookingService := coreservices.NewBookingService(repositories.Bookings(), repositories.Slots(), conferenceClient, domaintypes.SystemClock{}, logger)
 
 	healthHandler := adapterhttp.NewHealthHandler()
@@ -86,7 +80,6 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 	slotMaintenanceRunner.Start()
 
 	return &App{
-		cfg:                   cfg,
 		logger:                logger,
 		httpServer:            server,
 		dbPool:                dbPool,

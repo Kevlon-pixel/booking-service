@@ -35,7 +35,7 @@ func (u *UnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.
 		return err
 	}
 
-	registry := adapterdb.NewRepositoryRegistry(tx, u.logger)
+	registry := adapterdb.NewRepositoryRegistry(tx)
 	if err := fn(ctx, registry); err != nil {
 		if rbErr := tx.Rollback(ctx); rbErr != nil {
 			u.logger.Error("transaction rollback failed", zap.Error(rbErr))

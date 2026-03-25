@@ -214,26 +214,11 @@ func (s *stubScheduleService) Create(ctx context.Context, input serviceports.Cre
 
 type stubSlotMaterializationService struct {
 	buildSlotsForHorizonFn func(schedule *entities.Schedule) []*entities.Slot
-	ensureFn               func(ctx context.Context, roomID string, date time.Time) error
-	ensureCalls            int
-	lastRoomID             string
-	lastDate               time.Time
 }
 
 func (s *stubSlotMaterializationService) BuildSlotsForHorizon(schedule *entities.Schedule) []*entities.Slot {
 	if s.buildSlotsForHorizonFn != nil {
 		return s.buildSlotsForHorizonFn(schedule)
-	}
-
-	return nil
-}
-
-func (s *stubSlotMaterializationService) EnsureSlotsForDate(ctx context.Context, roomID string, date time.Time) error {
-	s.ensureCalls++
-	s.lastRoomID = roomID
-	s.lastDate = date
-	if s.ensureFn != nil {
-		return s.ensureFn(ctx, roomID, date)
 	}
 
 	return nil

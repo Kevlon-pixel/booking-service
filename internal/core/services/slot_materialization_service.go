@@ -1,38 +1,21 @@
 package services
 
 import (
-	"context"
-	"strings"
 	"time"
 
-	"go.uber.org/zap"
-
 	"test-backend-1-kevlon-pixel/internal/core/domain/entities"
-	domainerrors "test-backend-1-kevlon-pixel/internal/core/domain/errors"
 	domaintypes "test-backend-1-kevlon-pixel/internal/core/domain/types"
-	repoports "test-backend-1-kevlon-pixel/internal/core/ports/repositories"
 	serviceports "test-backend-1-kevlon-pixel/internal/core/ports/services"
-	"test-backend-1-kevlon-pixel/internal/core/ports/transactions"
 )
 
 type SlotMaterializationService struct {
-	rooms       repoports.RoomRepository
-	schedules   repoports.ScheduleRepository
-	slots       repoports.SlotRepository
-	uow         transactions.UnitOfWork
 	clock       domaintypes.Clock
 	horizonDays int
-	logger      *zap.Logger
 }
 
 func NewSlotMaterializationService(
-	rooms repoports.RoomRepository,
-	schedules repoports.ScheduleRepository,
-	slots repoports.SlotRepository,
-	uow transactions.UnitOfWork,
 	clock domaintypes.Clock,
 	horizonDays int,
-	logger *zap.Logger,
 ) *SlotMaterializationService {
 	if clock == nil {
 		clock = domaintypes.SystemClock{}
@@ -40,58 +23,15 @@ func NewSlotMaterializationService(
 	if horizonDays <= 0 {
 		horizonDays = 14
 	}
-	if logger == nil {
-		logger = zap.NewNop()
-	}
 
 	return &SlotMaterializationService{
-		rooms:       rooms,
-		schedules:   schedules,
-		slots:       slots,
-		uow:         uow,
 		clock:       clock,
 		horizonDays: horizonDays,
-		logger:      logger,
 	}
 }
 
 func (s *SlotMaterializationService) BuildSlotsForHorizon(schedule *entities.Schedule) []*entities.Slot {
 	return s.buildSlotsForHorizon(schedule, s.todayUTC())
-}
-
-func (s *SlotMaterializationService) EnsureSlotsForDate(ctx context.Context, roomID string, date time.Time) error {
-	roomID = strings.TrimSpace(roomID)
-	if roomID == "" {
-		return domainerrors.InvalidRequest("roomId is required")
-	}
-
-	targetDate := normalizeDate(date)
-	if targetDate.IsZero() {
-		return domainerrors.InvalidRequest("date is required")
-	}
-
-	if _, err := s.rooms.GetByID(ctx, roomID); err != nil {
-		return err
-	}
-
-	today := s.todayUTC()
-	horizonEnd := today.AddDate(0, 0, s.horizonDays)
-	if targetDate.Before(today) || !targetDate.Before(horizonEnd) {
-		return nil
-	}
-
-	return s.uow.WithinTransaction(ctx, func(txCtx context.Context, repos transactions.RepositoryRegistry) error {
-		schedule, err := repos.Schedules().GetByRoomID(txCtx, roomID)
-		if err != nil {
-			return err
-		}
-		if schedule == nil {
-			return nil
-		}
-
-		slots := s.buildSlotsForDate(schedule, targetDate)
-		return repos.Slots().CreateBatch(txCtx, slots)
-	})
 }
 
 func (s *SlotMaterializationService) buildSlotsForHorizon(schedule *entities.Schedule, startDate time.Time) []*entities.Slot {

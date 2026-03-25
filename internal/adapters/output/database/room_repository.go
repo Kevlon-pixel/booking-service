@@ -6,17 +6,14 @@ import (
 	"test-backend-1-kevlon-pixel/internal/core/domain/entities"
 	domainerrors "test-backend-1-kevlon-pixel/internal/core/domain/errors"
 	coreports "test-backend-1-kevlon-pixel/internal/core/ports/repositories"
-
-	"go.uber.org/zap"
 )
 
 type RoomRepository struct {
-	db     DB
-	logger *zap.Logger
+	db DB
 }
 
-func NewRoomRepository(db DB, logger *zap.Logger) *RoomRepository {
-	return &RoomRepository{db: db, logger: logger}
+func NewRoomRepository(db DB) *RoomRepository {
+	return &RoomRepository{db: db}
 }
 
 func (r *RoomRepository) Create(ctx context.Context, room *entities.Room) error {
