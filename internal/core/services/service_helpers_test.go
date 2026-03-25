@@ -53,9 +53,11 @@ func (r *stubRoomRepository) GetByID(ctx context.Context, roomID string) (*entit
 
 type stubScheduleRepository struct {
 	createFn         func(ctx context.Context, schedule *entities.Schedule) error
+	listFn           func(ctx context.Context) ([]*entities.Schedule, error)
 	getByRoomIDFn    func(ctx context.Context, roomID string) (*entities.Schedule, error)
 	createdSchedule  *entities.Schedule
 	createCalls      int
+	listCalls        int
 	getByRoomIDCalls int
 }
 
@@ -67,6 +69,15 @@ func (r *stubScheduleRepository) Create(ctx context.Context, schedule *entities.
 	}
 
 	return nil
+}
+
+func (r *stubScheduleRepository) List(ctx context.Context) ([]*entities.Schedule, error) {
+	r.listCalls++
+	if r.listFn != nil {
+		return r.listFn(ctx)
+	}
+
+	return nil, nil
 }
 
 func (r *stubScheduleRepository) GetByRoomID(ctx context.Context, roomID string) (*entities.Schedule, error) {

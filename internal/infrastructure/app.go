@@ -1,8 +1,10 @@
 package infrastructure
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	adapterhttp "test-backend-1-kevlon-pixel/internal/adapters/input/http"
 	adapterconference "test-backend-1-kevlon-pixel/internal/adapters/output/conference"
@@ -18,10 +20,11 @@ import (
 )
 
 type App struct {
-	cfg        *config.Config
-	logger     *zap.Logger
-	httpServer *http.Server
-	dbPool     *pgxpool.Pool
+	cfg                   *config.Config
+	logger                *zap.Logger
+	httpServer            *http.Server
+	dbPool                *pgxpool.Pool
+	slotMaintenanceRunner *SlotMaintenanceRunner
 }
 
 func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
@@ -55,7 +58,14 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 		domaintypes.SystemClock{},
 		logger,
 	)
-	slotService := coreservices.NewSlotService(repositories.Slots(), slotMaterializationService, domaintypes.SystemClock{}, logger)
+	slotService := coreservices.NewSlotService(repositories.Slots(), domaintypes.SystemClock{}, logger)
+	slotMaintenanceService := coreservices.NewSlotMaintenanceService(
+		repositories.Schedules(),
+		repositories.Slots(),
+		domaintypes.SystemClock{},
+		cfg.Slots.HorizonDays,
+		logger,
+	)
 	conferenceClient := adapterconference.NewMockClient(cfg.Conference.MockMode, logger)
 	bookingService := coreservices.NewBookingService(repositories.Bookings(), repositories.Slots(), conferenceClient, domaintypes.SystemClock{}, logger)
 
@@ -72,11 +82,15 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 		Handler: router,
 	}
 
+	slotMaintenanceRunner := NewSlotMaintenanceRunner(slotMaintenanceService, cfg.Slots.MaintenanceInterval, logger)
+	slotMaintenanceRunner.Start()
+
 	return &App{
-		cfg:        cfg,
-		logger:     logger,
-		httpServer: server,
-		dbPool:     dbPool,
+		cfg:                   cfg,
+		logger:                logger,
+		httpServer:            server,
+		dbPool:                dbPool,
+		slotMaintenanceRunner: slotMaintenanceRunner,
 	}, nil
 }
 
@@ -85,6 +99,14 @@ func (a *App) HTTPServer() *http.Server {
 }
 
 func (a *App) Close() {
+	if a.slotMaintenanceRunner != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := a.slotMaintenanceRunner.Stop(ctx); err != nil && a.logger != nil {
+			a.logger.Error("failed to stop slot maintenance runner", zap.Error(err))
+		}
+	}
+
 	if a.dbPool != nil {
 		a.dbPool.Close()
 	}

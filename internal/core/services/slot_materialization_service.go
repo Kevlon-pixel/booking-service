@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"go.uber.org/zap"
 
 	"test-backend-1-kevlon-pixel/internal/core/domain/entities"
@@ -110,37 +109,7 @@ func (s *SlotMaterializationService) buildSlotsForHorizon(schedule *entities.Sch
 }
 
 func (s *SlotMaterializationService) buildSlotsForDate(schedule *entities.Schedule, date time.Time) []*entities.Slot {
-	if schedule == nil {
-		return nil
-	}
-
-	date = normalizeDate(date)
-	if date.IsZero() || !containsDayOfWeek(schedule.DaysOfWeek, isoWeekday(date)) {
-		return nil
-	}
-
-	startAt := mergeDateAndTime(date, schedule.StartTime)
-	endAt := mergeDateAndTime(date, schedule.EndTime)
-	createdAt := s.clock.Now()
-
-	var slots []*entities.Slot
-	for current := startAt; current.Before(endAt); current = current.Add(slotDuration) {
-		slotEnd := current.Add(slotDuration)
-		if slotEnd.After(endAt) {
-			break
-		}
-
-		slots = append(slots, entities.NewSlot(
-			uuid.NewString(),
-			schedule.RoomID,
-			schedule.ID,
-			current,
-			slotEnd,
-			createdAt,
-		))
-	}
-
-	return slots
+	return buildSlotsForDate(schedule, date, s.clock.Now())
 }
 
 func (s *SlotMaterializationService) todayUTC() time.Time {

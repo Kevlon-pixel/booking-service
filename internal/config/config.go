@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -37,7 +38,8 @@ type AuthConfig struct {
 }
 
 type SlotConfig struct {
-	HorizonDays int
+	HorizonDays         int
+	MaintenanceInterval time.Duration
 }
 
 type ConferenceConfig struct {
@@ -63,6 +65,15 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("SLOT_HORIZON_DAYS must be greater than 0")
 	}
 
+	slotMaintenanceInterval, err := getEnvDuration("SLOT_MAINTENANCE_INTERVAL", 24*time.Hour)
+	if err != nil {
+		return nil, fmt.Errorf("parse SLOT_MAINTENANCE_INTERVAL: %w", err)
+	}
+
+	if slotMaintenanceInterval <= 0 {
+		return nil, fmt.Errorf("SLOT_MAINTENANCE_INTERVAL must be greater than 0")
+	}
+
 	return &Config{
 		Server: ServerConfig{
 			Port: getEnv("APP_PORT", "8080"),
@@ -80,7 +91,8 @@ func Load() (*Config, error) {
 			JWTSecret: getEnv("JWT_SECRET", "supersecret"),
 		},
 		Slots: SlotConfig{
-			HorizonDays: slotHorizonDays,
+			HorizonDays:         slotHorizonDays,
+			MaintenanceInterval: slotMaintenanceInterval,
 		},
 		Conference: ConferenceConfig{
 			MockMode: getEnv("CONFERENCE_MOCK_MODE", "success"),
@@ -103,6 +115,20 @@ func getEnvInt(key string, fallback int) (int, error) {
 	}
 
 	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, err
+	}
+
+	return parsed, nil
+}
+
+func getEnvDuration(key string, fallback time.Duration) (time.Duration, error) {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback, nil
+	}
+
+	parsed, err := time.ParseDuration(value)
 	if err != nil {
 		return 0, err
 	}
