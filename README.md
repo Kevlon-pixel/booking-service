@@ -3,7 +3,7 @@
 # Room Booking Service
 
 Сервис бронирования переговорок на Go + PostgreSQL.  
-Поддерживает роли `admin` и `user`, создание переговорок и расписаний, просмотр доступных слотов, создание и отмену бронирований, `dummyLogin`, `register` / `login`, Swagger и нагрузочное тестирование через `k6`.
+Поддерживает роли `admin` и `user`, создание переговорок и расписаний, просмотр доступных слотов, создание и отмену бронирований, `dummyLogin`, `register` / `login`, Swagger и нагрузочное тестирование через `vegeta`.
 
 ## Стек
 
@@ -13,7 +13,7 @@
 - Docker Compose
 - golang-migrate
 - Swagger (`swaggo`)
-- k6
+- Vegeta
 
 ## Структура проекта
 
@@ -26,7 +26,7 @@
 - `migrations` — SQL-миграции
 - `test/seed.sql` — сид тестовых данных
 - `test/e2e` — e2e-тесты
-- `test/load` — k6-сценарий
+- `test/load` — Go-нагрузочный runner на `vegeta`
 
 ## Возможности
 
@@ -127,6 +127,7 @@ make seed
 - `make seed` — очистить и заполнить БД тестовыми данными
 - `make test` — запустить unit / integration тесты
 - `make test-e2e` — запустить e2e-тесты против поднятого сервиса
+- `make load-test` — запустить baseline + stress нагрузочный тест на `vegeta`
 - `make lint` — запустить `golangci-lint`
 - `make swagger` — пересобрать Swagger
 
@@ -138,6 +139,7 @@ docker compose --profile manual run --rm seed
 go test ./...
 $env:BASE_URL="http://localhost:8080"
 go test -tags=e2e ./test/e2e/...
+go run ./test/load
 ```
 
 ## Конфигурация
@@ -295,7 +297,7 @@ go test -tags=e2e ./test/e2e/...
 
 ## Нагрузочное тестирование
 
-Нагрузочный сценарий: [test/load/k6_stress.js](test/load/k6_stress.js)
+Нагрузочный сценарий: [test/load/main.go](test/load/main.go)
 
 Сценарий сфокусирован на самом нагруженном эндпоинте из задания:
 
@@ -303,33 +305,107 @@ go test -tags=e2e ./test/e2e/...
 GET /rooms/{roomId}/slots/list?date=YYYY-MM-DD
 ```
 
-Профиль сценария:
+Сценарий на `vegeta` делает следующее:
+
+- получает `admin` и `user` JWT через `/dummyLogin`
+- создаёт `50` переговорок и расписание для каждой из них
+- генерирует реалистичные GET-запросы к `GET /rooms/{roomId}/slots/list?date=YYYY-MM-DD`
+- случайно выбирает `roomId` из набора из 50 созданных комнат и дату из ближайших `7` дней
+- собирает метрики: `success rate`, `mean latency`, `p95`, `p99`, `max latency`, `throughput`, `status codes`
+- для baseline автоматически проверяет:
+- `success rate >= 99.9%`
+- `p95 latency <= 200ms`
+- запускает stress profile со ступенями `50`, `100`, `150`, `200`, `300 RPS`
+
+Профиль baseline:
 
 - `100 RPS`
-- длительность `5m`
+- длительность `1m`
 - `50` переговорок
-- расписание `00:00-10:00`
-- `20` слотов на переговорку в день
-- всего `1000` слотов в день
+- даты в диапазоне ближайших `7` дней
 
-Пороговые условия в сценарии:
+Пороговые условия для baseline:
 
-- `http_req_failed{endpoint:slots_list} < 0.1%`
-- `p95 < 200ms`
-- `p99 < 400ms`
+- `success rate >= 99.9%`
+- `p95 <= 200ms`
 
 Запуск после старта сервиса:
 
 ```bash
-k6 run -e BASE_URL=http://localhost:8080 test/load/k6_stress.js
+make load-test
 ```
 
-Пример локального результата одного прогона:
+Или напрямую:
 
-- фактическая нагрузка: `~99.5 req/s`
-- `p95` для `slots_list`: `~6 ms`
-- `p99` для `slots_list`: `~6.5 ms`
-- ошибок: `0%`
+```bash
+BASE_URL=http://localhost:8080 go run ./test/load -steady-duration 1m -stress-duration 1m
+```
+
+Пример локальных результатов:
+
+### Baseline
+
+- `100 RPS`, `1m`
+- `success rate`: `100.000%`
+- `mean latency`: `1.448833ms`
+- `p95 latency`: `2.0866ms`
+- `p99 latency`: `3.1653ms`
+- `max latency`: `9.5287ms`
+- `throughput`: `100.00 req/s`
+- `requests`: `6000`
+- `status codes`: `200=6000`
+
+### Stress Profile
+
+- `50 RPS`
+- `success rate`: `100.000%`
+- `mean latency`: `1.652524ms`
+- `p95 latency`: `2.0405ms`
+- `p99 latency`: `3.0819ms`
+- `max latency`: `8.8398ms`
+- `throughput`: `50.00 req/s`
+- `requests`: `3000`
+- `status codes`: `200=3000`
+
+- `100 RPS`
+- `success rate`: `100.000%`
+- `mean latency`: `1.336493ms`
+- `p95 latency`: `1.9035ms`
+- `p99 latency`: `2.6498ms`
+- `max latency`: `8.9834ms`
+- `throughput`: `100.00 req/s`
+- `requests`: `6000`
+- `status codes`: `200=6000`
+
+- `150 RPS`
+- `success rate`: `100.000%`
+- `mean latency`: `1.182755ms`
+- `p95 latency`: `1.7111ms`
+- `p99 latency`: `2.7464ms`
+- `max latency`: `25.8419ms`
+- `throughput`: `150.00 req/s`
+- `requests`: `9000`
+- `status codes`: `200=9000`
+
+- `200 RPS`
+- `success rate`: `100.000%`
+- `mean latency`: `1.137181ms`
+- `p95 latency`: `1.6106ms`
+- `p99 latency`: `2.6423ms`
+- `max latency`: `13.1822ms`
+- `throughput`: `199.99 req/s`
+- `requests`: `12000`
+- `status codes`: `200=12000`
+
+- `300 RPS`
+- `success rate`: `100.000%`
+- `mean latency`: `1.063698ms`
+- `p95 latency`: `1.5193ms`
+- `p99 latency`: `2.5826ms`
+- `max latency`: `13.1382ms`
+- `throughput`: `299.99 req/s`
+- `requests`: `18000`
+- `status codes`: `200=18000`
 
 Тест подтверждает целевой профиль критичного эндпоинта. Он не моделирует одновременно весь верхний предел по пользователям и броням в `10k / 100k`, а проверяет именно то, что в задании выделено как основной performance-path.
 
