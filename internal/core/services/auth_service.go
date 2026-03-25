@@ -119,13 +119,17 @@ func (s *AuthService) ParseToken(token string) (*serviceports.AuthClaims, error)
 		return nil, domainerrors.Unauthorized("missing bearer token")
 	}
 
-	parsedToken, err := jwt.ParseWithClaims(token, &jwtClaims{}, func(parsedToken *jwt.Token) (any, error) {
-		if parsedToken.Method != jwt.SigningMethodHS256 {
-			return nil, domainerrors.Unauthorized("unexpected jwt signing method")
-		}
-
-		return s.jwtSecret, nil
-	})
+	parsedToken, err := jwt.ParseWithClaims(
+		token,
+		&jwtClaims{},
+		func(_ *jwt.Token) (any, error) {
+			return s.jwtSecret, nil
+		},
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithTimeFunc(func() time.Time {
+			return s.clock.Now()
+		}),
+	)
 	if err != nil {
 		s.logger.Warn("failed to parse jwt", zap.Error(err))
 		return nil, domainerrors.Unauthorized("invalid token")
@@ -134,10 +138,6 @@ func (s *AuthService) ParseToken(token string) (*serviceports.AuthClaims, error)
 	claims, ok := parsedToken.Claims.(*jwtClaims)
 	if !ok || !parsedToken.Valid {
 		return nil, domainerrors.Unauthorized("invalid token claims")
-	}
-	now := s.clock.Now().UTC()
-	if claims.ExpiresAt != nil && !claims.ExpiresAt.After(now) {
-		return nil, domainerrors.Unauthorized("token is expired")
 	}
 
 	role, ok := domaintypes.ParseRole(claims.Role)
